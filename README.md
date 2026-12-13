@@ -1,6 +1,6 @@
 # Cerberus
 
-![Go Version](https://img.shields.io/badge/go-1.27.4-blue)
+![Go Version](https://img.shields.io/badge/go-1.27.5-blue)
 ![Ubuntu 22.04](https://img.shields.io/github/actions/workflow/status/zrougamed/cerberus/ci.yml?branch=master&label=Ubuntu%2022.04)
 ![Ubuntu 24.04](https://img.shields.io/github/actions/workflow/status/zrougamed/cerberus/ci.yml?branch=master&label=Ubuntu%2024.04)
 ![Debian 12](https://img.shields.io/github/actions/workflow/status/zrougamed/cerberus/ci.yml?branch=master&label=Debian%2012)
@@ -157,7 +157,7 @@ flowchart TD
 ## Prerequisites
 
 - Linux kernel 6.6+ (TCX attach; the policy filter chain also uses `bpf_loop`, 5.17+)
-- Go 1.27.4+
+- Go 1.27.5+
 - Clang/LLVM
 - Root/sudo privileges (for eBPF and TC hooks)
 
@@ -594,7 +594,7 @@ Example **Docker** resource use at high link throughput (low CPU/RSS, container 
 
 ## Compatibility
 
-- **Go Version**: 1.27.4+
+- **Go Version**: 1.27.5+
 - **Kernel**: 6.6+ (TCX)
 - **Dependencies**: No external runtime dependencies
 - **Database**: Backward compatible with existing network.db files
