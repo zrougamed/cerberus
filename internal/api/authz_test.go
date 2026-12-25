@@ -160,9 +160,15 @@ func TestActor_NamedPrincipalsCannotRelabel(t *testing.T) {
 	if got := actor(named); got != "alice@plant.example@192.0.2.7" {
 		t.Fatalf("named actor = %q", got)
 	}
-	shared := r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{Name: auth.AdminTokenName, Role: auth.RoleAdmin}))
+	shared := r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{Name: auth.AdminTokenName, Method: auth.MethodToken, Role: auth.RoleAdmin}))
 	if got := actor(shared); got != "someone-else@192.0.2.7" {
 		t.Fatalf("shared token actor = %q", got)
+	}
+	// A signed-in user whose name happens to be the admin-token name must
+	// not inherit the X-Cerberus-Actor exemption; they are recorded by name.
+	impostor := r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{Name: auth.AdminTokenName, Method: auth.MethodSession, Role: auth.RoleAdmin}))
+	if got := actor(impostor); got != auth.AdminTokenName+"@192.0.2.7" {
+		t.Fatalf("session user must not relabel: %q", got)
 	}
 }
 
