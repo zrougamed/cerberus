@@ -267,7 +267,6 @@ export type FilterRule = {
   enabled?: boolean
   match?: Record<string, unknown>
   log?: boolean
-  hits?: number
   counters?: { packets?: number; bytes?: number }
   comment?: string
   summary?: string
