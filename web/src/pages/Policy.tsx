@@ -191,7 +191,7 @@ export function PolicyPage() {
                     <span className="badge">{VERDICT[String(f.verdict)] || String(f.verdict)}</span>
                   </td>
                   <td className="px-2 py-2 font-mono text-xs">{JSON.stringify(f.match || {})}</td>
-                  <td className="px-2 py-2 font-mono tabular-nums">{Number(f.hits || 0)}</td>
+                  <td className="px-2 py-2 font-mono tabular-nums">{Number(f.counters?.packets || 0)}</td>
                   <td className="px-2 py-2">
                     <button
                       type="button"
