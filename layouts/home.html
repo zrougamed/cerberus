@@ -1,0 +1,105 @@
+{{ define "main" }}
+{{- $ref := readFile "SOURCE_REF" | strings.TrimSpace }}
+<main id="main">
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="pitch">
+      <h1>Watch your network from the kernel up</h1>
+      <p>Cerberus finds the devices on your network, decodes what they say to each other, and alerts when something changes. It understands everyday traffic and nine industrial protocols, and runs as one Linux process with nothing to install on the devices.</p>
+      <p class="actions"><a class="button" href="{{ "docs/install/" | relURL }}">Install Cerberus</a> <a class="quiet" href="{{ "docs/" | relURL }}">Read the docs</a></p>
+    </div>
+    <div class="frame" data-frames>
+      <h2>What Cerberus reads in a packet</h2>
+      <div class="tabs" role="tablist" aria-label="Example packets" hidden>
+      {{- range $i, $f := hugo.Data.frames.frames }}
+        <button type="button" role="tab" id="tab-{{ .id }}" aria-controls="panel-{{ .id }}" aria-selected="{{ eq $i 0 }}"{{ if $i }} tabindex="-1"{{ end }}>{{ .tab }}</button>
+      {{- end }}
+      </div>
+      <div class="panels">
+      {{- range $i, $f := hugo.Data.frames.frames }}
+      <div class="panel{{ if not $i }} on{{ end }}" role="tabpanel" id="panel-{{ .id }}" aria-labelledby="tab-{{ .id }}">
+        <p class="transport">{{ .transport }}</p>
+        <p class="dump" aria-hidden="true">
+        {{- range $n, $x := .fields }}<span class="field{{ if .used }} used{{ end }}" data-f="{{ $n }}">{{ range split .bytes " " }}<span>{{ . }}</span>{{ end }}</span>{{ end -}}
+        </p>
+        <dl>
+        {{- range $n, $x := .fields }}
+          <div data-f="{{ $n }}"{{ if .used }} class="used"{{ end }}><dt>{{ .name }}</dt><dd>{{ .value }}</dd></div>
+        {{- end }}
+        </dl>
+        {{- with .result }}
+        <div class="result{{ if .severity }} alert{{ end }}">
+          <p class="rule">{{ with .severity }}<strong>{{ . }}</strong> {{ end }}{{ .rule }}</p>
+          <p>{{ .text }}</p>
+          <p class="note">{{ .note }}</p>
+        </div>
+        {{- end }}
+      </div>
+      {{- end }}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap answers">
+  <h2>Four questions it answers</h2>
+  <dl>
+    <div><dt>Which devices are here?</dt><dd>Every device that sends a packet is listed by MAC address, IP and vendor. Vendor names come from the full IEEE registry inside the binary, so they resolve offline. Controllers that report a model, firmware or serial number are <a href="{{ "docs/industrial-protocols/#asset-inventory" | relURL }}">kept as assets</a> and <a href="{{ "docs/advisories/" | relURL }}">checked against published ICS advisories</a>.</dd></div>
+    <div><dt>What are they saying?</dt><dd>DNS names, HTTP hosts, TLS server names, and read, write, control and program operations on industrial controllers, counted per device.</dd></div>
+    <div><dt>What changed?</dt><dd>Cerberus learns which hosts talk to which controllers, for one week by default, and alerts on anything new. <a href="{{ "docs/how-to-alerts/" | relURL }}">Thresholds, watchlists and infrastructure checks</a> cover the rest of the network. Alerts go to the console, <a href="{{ "docs/notifications/" | relURL }}">Slack, Teams, a webhook or syslog</a>.</dd></div>
+    <div><dt>How do I stop it?</dt><dd><a href="{{ "docs/active-response/" | relURL }}">Block a device, an address range or a hostname</a> in the kernel. Rules start in dry run and only count matches until you switch to enforcing. Industrial zones are watch-only unless you say otherwise.</dd></div>
+  </dl>
+</section>
+
+<section class="wrap consoles">
+  <h2>Two consoles, one sensor</h2>
+  <figure>
+    <img src="{{ "img/control-room-zones.webp" | relURL }}" width="1920" height="1140" loading="lazy" alt="The Zones page of the Control Room: an office LAN, a plant DMZ, a SCADA zone and two control zones arranged by Purdue level, with 17 packets from the office to a control zone that no conduit allows.">
+    <figcaption>The <a href="{{ "docs/web-ui/" | relURL }}">Control Room</a> runs in the browser. Its Zones page arranges the network by Purdue level and lists traffic that no conduit allows. Sample data.</figcaption>
+  </figure>
+  <figure>
+    <img src="{{ "img/terminal-console.webp" | relURL }}" width="1622" height="822" loading="lazy" alt="The terminal console overview: packet rates by protocol, alert counts, policy and baseline status, top services and vendors, and the latest alerts.">
+    <figcaption>The <a href="{{ "docs/tui/" | relURL }}">terminal console</a> shows the same sensor over SSH or <code>docker exec</code>, without root. Sample data.</figcaption>
+  </figure>
+  <p><a href="{{ "docs/screenshots/" | relURL }}">See more screenshots</a></p>
+</section>
+
+<section class="wrap protocols">
+  <h2>Industrial protocols</h2>
+  <p>These rules are on by default. List the hosts that are meant to write to controllers, and every other one stands out. Each alert carries its <a href="{{ "docs/attack-mapping/" | relURL }}">MITRE ATT&amp;CK for ICS techniques</a>.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Industrial protocols and the alerts they raise">
+  <table>
+    <thead><tr><th scope="col">Protocol</th><th scope="col">Where</th><th scope="col">Alerts on</th></tr></thead>
+    <tbody>
+    {{- range hugo.Data.protocols.rows }}
+      <tr><th scope="row">{{ .name }}</th><td>{{ .port }}</td><td>{{ .alerts }}</td></tr>
+    {{- end }}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="wrap limits">
+  <h2>What it does not do</h2>
+  <ul>
+    <li>It reads the first 128 bytes of each payload and cannot see inside encrypted traffic.</li>
+    <li>It is not a full intrusion detection system: there are no attack signatures.</li>
+    <li>It blocks only traffic that arrives at the host it runs on. On a mirror port it can watch, but not block.</li>
+    <li>It runs on Linux only, with kernel 6.6 or later.</li>
+  </ul>
+  <p><a href="{{ "docs/threat-and-anomaly-patterns/" | relURL }}">What the signals mean, and what they do not</a></p>
+</section>
+
+<section class="wrap start">
+  <h2>Start watching</h2>
+  <p>On a Linux host with Docker, this starts {{ $ref }} on every active interface:</p>
+<div class="highlight"><pre tabindex="0"><code>docker run -d --name cerberus \
+  --privileged --network host \
+  -v /sys/kernel/debug:/sys/kernel/debug \
+  -v /sys/fs/bpf:/sys/fs/bpf \
+  -v "$PWD/data:/app/data" \
+  ghcr.io/zrougamed/cerberus:{{ $ref }}</code></pre></div>
+  <p>Then open <code>http://127.0.0.1:8080</code> on that host. The <a href="{{ "docs/install/" | relURL }}">install guide</a> covers release binaries, building from source and remote sensors.</p>
+</section>
+</main>
+{{ end }}

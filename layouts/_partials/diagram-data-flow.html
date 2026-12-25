@@ -1,0 +1,21 @@
+<figure class="diagram">
+<div class="table-scroll" tabindex="0" role="region" aria-label="Data flow diagram">
+<svg viewBox="0 0 860 300" width="860" height="300" role="img" aria-labelledby="flow-title flow-desc">
+<title id="flow-title">Data flow through Cerberus</title>
+<desc id="flow-desc">In the kernel, the eBPF TC classifier writes events to a ring buffer. In the Cerberus process, a reader passes them to the network monitor, which updates the LRU device cache and BuntDB and feeds the HTTP server. The HTTP server serves the Control Room and Prometheus.</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker></defs>
+<rect class="zone" x="1" y="1" width="170" height="298" rx="4"/><text class="zone-name" x="16" y="26">Kernel</text>
+<rect class="zone" x="195" y="1" width="664" height="298" rx="4"/><text class="zone-name" x="210" y="26">Cerberus process</text>
+<g class="node"><rect x="16" y="60" width="140" height="50"/><text x="86" y="81">eBPF TC</text><text x="86" y="99">classifier</text>
+<rect x="16" y="180" width="140" height="50"/><text x="86" y="210">Ring buffer</text>
+<rect x="215" y="180" width="130" height="50"/><text x="280" y="201">Ring buffer</text><text x="280" y="219">reader</text>
+<rect x="385" y="180" width="140" height="50"/><text x="455" y="210">Monitor</text>
+<rect x="385" y="60" width="140" height="50"/><text x="455" y="90">Device cache</text>
+<rect x="565" y="60" width="120" height="50"/><text x="625" y="90">BuntDB</text>
+<rect x="565" y="180" width="120" height="50"/><text x="625" y="210">HTTP server</text>
+<rect x="725" y="130" width="120" height="50"/><text x="785" y="160">Control Room</text>
+<rect x="725" y="230" width="120" height="50"/><text x="785" y="260">Prometheus</text></g>
+<g class="edge" marker-end="url(#arrow)"><path d="M86 110V178"/><path d="M156 205H213"/><path d="M345 205H383"/><path d="M455 180V112"/><path d="M500 180 588 112"/><path d="M525 205H563"/><path d="M685 198 723 165"/><path d="M685 212 723 245"/></g>
+</svg>
+</div>
+</figure>

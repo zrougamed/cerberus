@@ -1,0 +1,28 @@
+{{- $u := urls.Parse .Destination }}
+{{- $href := .Destination }}
+{{- $ref := readFile "SOURCE_REF" | strings.TrimSpace }}
+{{- if and (not $u.IsAbs) $u.Path }}
+  {{- $target := "" }}
+  {{- with .Page.Params.source }}
+    {{- /* A path relative to the file in the main repository. */}}
+    {{- $path := path.Join (path.Dir .) $u.Path }}
+    {{- if and (strings.HasPrefix $path "docs/") (strings.HasSuffix $path ".md") }}
+      {{- if eq $path "docs/README.md" }}
+        {{- $target = site.GetPage "/docs" }}
+      {{- else }}
+        {{- $target = site.GetPage (printf "/docs/%s" (path.BaseName $path)) }}
+      {{- end }}
+      {{- if not $target }}{{ errorf "%s links to %s, which is not on the site" $.Page.Path $path }}{{ end }}
+      {{- $href = $target.RelPermalink }}
+    {{- else }}
+      {{- $href = printf "%s/blob/%s/%s" site.Params.repo $ref $path }}
+    {{- end }}
+  {{- else }}
+    {{- $target = site.GetPage $u.Path }}
+    {{- if not $target }}{{ errorf "%s links to %s, which does not exist" .Page.Path $u.Path }}{{ end }}
+    {{- $href = $target.RelPermalink }}
+  {{- end }}
+  {{- with $u.Fragment }}{{ $href = printf "%s#%s" $href . }}{{ end }}
+{{- end -}}
+<a href="{{ $href | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text }}</a>
+{{- /* */ -}}

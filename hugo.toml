@@ -1,0 +1,39 @@
+baseURL = "https://zrougamed.github.io/cerberus/"
+locale = "en"
+title = "Cerberus"
+enableRobotsTXT = false
+disableKinds = ["taxonomy", "term", "RSS"]
+
+[params]
+description = "Cerberus finds the devices on your network, decodes what they say, including nine industrial protocols, and alerts when something changes. One Linux process, built on eBPF."
+repo = "https://github.com/zrougamed/cerberus"
+
+[module]
+[[module.mounts]]
+source = "content"
+target = "content"
+# Written by scripts/sync-docs.py from the release named in SOURCE_REF.
+[[module.mounts]]
+source = "generated/docs"
+target = "content/docs"
+
+[outputs]
+home = ["html", "searchindex"]
+page = ["html"]
+section = ["html"]
+
+[outputFormats.searchindex]
+mediaType = "application/json"
+baseName = "search"
+isPlainText = true
+
+[markup.goldmark.renderer]
+# The Markdown comes from this repository only; tables in it use <br>.
+unsafe = true
+
+[markup.highlight]
+noClasses = false
+
+[markup.tableOfContents]
+startLevel = 2
+endLevel = 3

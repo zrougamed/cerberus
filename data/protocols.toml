@@ -1,0 +1,12 @@
+# From docs/industrial-protocols.md. Default rules only.
+rows = [
+  { name = "Modbus/TCP", port = "TCP 502", alerts = "Register and coil writes, diagnostic commands" },
+  { name = "S7comm", port = "TCP 102", alerts = "Writes, PLC stop and start, program download and delete" },
+  { name = "DNP3", port = "TCP and UDP 20000", alerts = "Operate commands, restarts, disabling unsolicited reports" },
+  { name = "EtherNet/IP and CIP", port = "TCP and UDP 44818", alerts = "Tag and attribute writes, reset, start and stop" },
+  { name = "BACnet/IP", port = "UDP 47808", alerts = "Property writes, device reinitialise and communication control" },
+  { name = "IEC 60870-5-104", port = "TCP 2404", alerts = "Control commands, process reset" },
+  { name = "OPC UA", port = "TCP 4840", alerts = "Channels opened without security, writes on unencrypted channels" },
+  { name = "MQTT", port = "TCP 1883", alerts = "Logins without a username" },
+  { name = "PROFINET DCP", port = "Ethertype 0x8892", alerts = "Station rename or address change, factory reset" },
+]

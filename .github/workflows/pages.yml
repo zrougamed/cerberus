@@ -1,0 +1,71 @@
+# Builds the documentation site and publishes it to GitHub Pages.
+# Runs on pushes to cerberus-docs only; this branch is never merged into master.
+name: Pages
+
+on:
+  push:
+    branches: [cerberus-docs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  HUGO_VERSION: 0.173.1
+  HUGO_SHA256: 0cc7262712d5e0da6a391c2d50d5aad54c49a7a42cb5e26c34a0ff7621eb3ab7
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the release the documentation comes from
+        run: |
+          ref="$(tr -d '[:space:]' < SOURCE_REF)"
+          git fetch --depth 1 origin "refs/tags/${ref}:refs/tags/${ref}"
+
+      - name: Install Hugo
+        run: |
+          file="hugo_${HUGO_VERSION}_linux-amd64.tar.gz"
+          curl -fsSLO "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/${file}"
+          echo "${HUGO_SHA256}  ${file}" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/hugo"
+          tar -xzf "${file}" -C "${RUNNER_TEMP}/hugo" hugo
+          rm "${file}"
+          echo "${RUNNER_TEMP}/hugo" >> "${GITHUB_PATH}"
+
+      - name: Build
+        run: |
+          python3 scripts/sync-docs.py
+          hugo --minify --panicOnWarning
+
+      - name: Check links and markup
+        run: python3 scripts/check-site.py
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: public
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,9 @@
+{{- /* Diagrams are drawn by hand, so no diagram library is loaded. The hash ties
+       the drawing to its Mermaid source: when the source changes, redraw the
+       partial and update the hash. */}}
+{{- $hash := .Inner | strings.TrimSpace | sha256 }}
+{{- if eq $hash "b47a5f8765ace4a09004a08c1c0ba933d72af9bd63e5de9c55b128c01fb6d22f" }}
+{{ partial "diagram-data-flow.html" . }}
+{{- else }}
+{{- errorf "%s: Mermaid diagram %s has no drawing; see layouts/_markup/render-codeblock-mermaid.html" .Page.Path $hash }}
+{{- end }}

@@ -1,0 +1,22 @@
+{{- $out := slice }}
+{{- range where site.RegularPages "Section" "docs" }}
+  {{- $page := . }}
+  {{- $parts := split .Content "<h2 " }}
+  {{- range $i, $part := $parts }}
+    {{- $text := cond (eq $i 0) $part (printf "<h2 %s" $part) }}
+    {{- $id := "" }}{{ $head := "" }}
+    {{- if $i }}
+      {{- with findRESubmatch `(?s)^<h2 id="([^"]+)">(.*?)</h2>` $text 1 }}
+        {{- $id = index . 0 1 }}{{ $head = index . 0 2 | plainify | htmlUnescape | strings.TrimSpace }}
+        {{- $text = replaceRE `(?s)^<h2 .*?</h2>` "" $text }}
+      {{- end }}
+    {{- end }}
+    {{- $plain := replaceRE `(</(p|li|td|th|h3|h4|pre|div)>)` "$1 " $text | plainify | htmlUnescape }}
+    {{- $plain = replaceRE `\s+` " " $plain | strings.TrimSpace }}
+    {{- $url := $page.RelPermalink }}{{ with $id }}{{ $url = printf "%s#%s" $url . }}{{ end }}
+    {{- if or $plain (not $i) }}
+      {{- $out = $out | append (dict "page" $page.Title "head" $head "url" $url "text" (cond (eq $i 0) (printf "%s %s" $page.Description $plain) $plain)) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- $out | jsonify }}

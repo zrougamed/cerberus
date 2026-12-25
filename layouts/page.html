@@ -1,0 +1,32 @@
+{{ define "main" }}
+{{- $ref := readFile "SOURCE_REF" | strings.TrimSpace }}
+{{- $order := slice }}
+{{- range hugo.Data.nav.groups }}{{ range .pages }}{{ $order = $order | append (site.GetPage (printf "/docs/%s" .slug)) }}{{ end }}{{ end }}
+{{- $prev := false }}{{ $next := false }}
+{{- range $i, $p := $order }}{{ if eq $p $ }}
+  {{- if gt $i 0 }}{{ $prev = index $order (sub $i 1) }}{{ end }}
+  {{- if lt (add $i 1) (len $order) }}{{ $next = index $order (add $i 1) }}{{ end }}
+{{- end }}{{ end }}
+<div class="wrap docs">
+  <nav class="side" aria-label="Documentation">{{ partial "docs-nav.html" . }}</nav>
+  <details class="side-small"><summary>All documentation pages</summary><nav aria-label="Documentation pages">{{ partial "docs-nav.html" . }}</nav></details>
+  <main id="main">
+    <article class="prose">
+      <h1>{{ .Title }}</h1>
+      <p class="lead">{{ .Description }}</p>
+      {{ .Content }}
+    </article>
+    <div class="page-foot">
+      <p>Applies to Cerberus {{ $ref }}.
+        {{- with .Params.source }} <a href="{{ site.Params.repo }}/blob/{{ $ref }}/{{ . }}">View this page's source</a>{{ end }}</p>
+      <nav aria-label="Previous and next page">
+        {{- with $prev }}<a rel="prev" href="{{ .RelPermalink }}"><span>Previous</span>{{ .Title }}</a>{{ end }}
+        {{- with $next }}<a rel="next" href="{{ .RelPermalink }}"><span>Next</span>{{ .Title }}</a>{{ end }}
+      </nav>
+    </div>
+  </main>
+  {{- if gt (len .Fragments.Headings) 0 }}
+  <aside class="toc" aria-labelledby="toc-title"><p id="toc-title">On this page</p>{{ .TableOfContents }}</aside>
+  {{- end }}
+</div>
+{{ end }}

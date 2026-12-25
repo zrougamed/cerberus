@@ -1,0 +1,14 @@
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="{{ site.Home.RelPermalink }}"><img src="{{ "img/logo.svg" | relURL }}" alt="" width="34" height="34">Cerberus</a>
+    <nav aria-label="Main">
+      <a href="{{ "docs/" | relURL }}"{{ if eq .Section "docs" }} aria-current="true"{{ end }}>Docs</a>
+      <a href="{{ site.Params.repo }}/releases">Releases</a>
+      <a href="{{ site.Params.repo }}">GitHub</a>
+    </nav>
+    <div class="tools">
+      <button type="button" class="tool" data-search hidden>Search</button>
+      <button type="button" class="tool" data-theme-toggle hidden>Dark mode</button>
+    </div>
+  </div>
+</header>

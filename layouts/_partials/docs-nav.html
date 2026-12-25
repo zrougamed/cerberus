@@ -1,0 +1,13 @@
+{{- $here := . }}
+<ul class="docs-nav">
+{{- range hugo.Data.nav.groups }}
+  <li><span class="group">{{ .title }}</span>
+    <ul>
+    {{- range .pages }}
+      {{- $p := site.GetPage (printf "/docs/%s" .slug) }}
+      <li><a href="{{ $p.RelPermalink }}"{{ if eq $p $here }} aria-current="page"{{ end }}>{{ $p.Title }}</a></li>
+    {{- end }}
+    </ul>
+  </li>
+{{- end }}
+</ul>

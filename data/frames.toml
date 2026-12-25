@@ -1,0 +1,58 @@
+# Payloads shown on the home page. Each one was decoded with internal/industrial
+# or internal/utils, and the result text is what Cerberus reports for it.
+[[frames]]
+id = "modbus"
+tab = "Modbus write"
+transport = "TCP 502, 10.20.0.10 to 10.20.0.50"
+fields = [
+  { bytes = "00 01", name = "Transaction", value = "1" },
+  { bytes = "00 00", name = "Protocol", value = "Modbus" },
+  { bytes = "00 0b", name = "Length", value = "11 bytes follow" },
+  { bytes = "01", name = "Unit", value = "1", used = true },
+  { bytes = "10", name = "Function", value = "write_multiple_registers", used = true },
+  { bytes = "00 64", name = "Start address", value = "100", used = true },
+  { bytes = "00 02", name = "Count", value = "2 registers", used = true },
+  { bytes = "04 01 f4 02 58", name = "Values", value = "not decoded" },
+]
+[frames.result]
+severity = "High"
+rule = "modbus_write"
+text = "Modbus write_multiple_registers from 10.20.0.10 to 10.20.0.50 unit 1, address 100 count 2"
+note = "ATT&CK for ICS T0855, T0836"
+
+[[frames]]
+id = "s7"
+tab = "S7 PLC stop"
+transport = "TCP 102, 10.20.0.12 to 10.20.0.40"
+fields = [
+  { bytes = "03 00 00 21", name = "TPKT", value = "33 bytes" },
+  { bytes = "02 f0 80", name = "COTP", value = "data" },
+  { bytes = "32", name = "Protocol", value = "S7comm", used = true },
+  { bytes = "01", name = "Message type", value = "job request", used = true },
+  { bytes = "00 00 00 00 00 10 00 00", name = "Header", value = "reference and lengths" },
+  { bytes = "29", name = "Function", value = "plc_stop", used = true },
+  { bytes = "00 00 00 00 00", name = "Reserved", value = "zero" },
+  { bytes = "09 50 5f 50 52 4f 47 52 41 4d", name = "Service", value = "P_PROGRAM" },
+]
+[frames.result]
+severity = "High"
+rule = "s7_control"
+text = "S7comm plc_stop from 10.20.0.12 to 10.20.0.40"
+note = "ATT&CK for ICS T0858"
+
+[[frames]]
+id = "dns"
+tab = "DNS lookup"
+transport = "UDP 53, 10.20.0.10 to 10.0.0.53"
+fields = [
+  { bytes = "1a 2b", name = "Transaction", value = "0x1a2b" },
+  { bytes = "01 00", name = "Flags", value = "query", used = true },
+  { bytes = "00 01 00 00 00 00 00 00", name = "Counts", value = "1 question" },
+  { bytes = "09 68 69 73 74 6f 72 69 61 6e 05 70 6c 61 6e 74 07 65 78 61 6d 70 6c 65 00", name = "Name", value = "historian.plant.example", used = true },
+  { bytes = "00 01", name = "Type", value = "A", used = true },
+  { bytes = "00 01", name = "Class", value = "IN" },
+]
+[frames.result]
+rule = "No alert"
+text = "historian.plant.example is added to the DNS names seen from this device"
+note = "Shown on the device page and in the API"

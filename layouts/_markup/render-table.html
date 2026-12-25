@@ -1,0 +1,6 @@
+<div class="table-scroll" tabindex="0" role="region" aria-label="Table {{ add .Ordinal 1 }}: {{ range $i, $c := index .THead 0 }}{{ if $i }}, {{ end }}{{ $c.Text | plainify }}{{ end }}">
+<table>
+<thead>{{ range .THead }}<tr>{{ range . }}{{ with .Text }}<th scope="col">{{ . }}</th>{{ else }}<td></td>{{ end }}{{ end }}</tr>{{ end }}</thead>
+<tbody>{{ range .TBody }}<tr>{{ range . }}<td>{{ .Text }}</td>{{ end }}</tr>{{ end }}</tbody>
+</table>
+</div>

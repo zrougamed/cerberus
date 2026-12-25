@@ -1,0 +1,9 @@
+<dialog class="search" aria-labelledby="search-label" data-index="{{ "search.json" | relURL }}">
+  <div class="search-head">
+    <label id="search-label" for="search-input">Search the documentation</label>
+    <button type="button" class="tool" data-close>Close</button>
+  </div>
+  <input id="search-input" type="search" autocomplete="off" spellcheck="false">
+  <p class="search-status" role="status"></p>
+  <ul class="search-results"></ul>
+</dialog>

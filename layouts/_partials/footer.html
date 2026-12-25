@@ -1,0 +1,11 @@
+{{- $ref := readFile "SOURCE_REF" | strings.TrimSpace }}
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Cerberus {{ $ref }}. Open source under the <a href="{{ site.Params.repo }}/blob/{{ $ref }}/LICENSE">MIT License</a>.</p>
+    <nav aria-label="Project">
+      <a href="{{ site.Params.repo }}/issues">Issues</a>
+      <a href="{{ site.Params.repo }}/blob/{{ $ref }}/CONTRIBUTING.md">Contributing</a>
+      <a href="{{ site.Params.repo }}/blob/{{ $ref }}/SECURITY.md">Report a vulnerability</a>
+    </nav>
+  </div>
+</footer>

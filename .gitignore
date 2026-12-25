@@ -1,0 +1,5 @@
+public/
+resources/
+generated/
+.hugo_build.lock
+__pycache__/

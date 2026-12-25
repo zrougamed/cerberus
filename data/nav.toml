@@ -1,0 +1,93 @@
+# Sidebar order. Every page in the release's docs/ folder must be listed here;
+# scripts/sync-docs.py fails when one is missing. "local" pages live in content/docs.
+
+[[groups]]
+title = "Start here"
+[[groups.pages]]
+slug = "install"
+local = true
+[[groups.pages]]
+slug = "system-overview"
+title = "How it works"
+description = "The path of a packet from the kernel to the console, and what Cerberus stores."
+[[groups.pages]]
+slug = "configuration"
+title = "Configuration"
+description = "Environment variables and the alerts file."
+[[groups.pages]]
+slug = "deployment-and-performance"
+title = "Footprint and throughput"
+description = "CPU and memory use on a busy network, and what drives it."
+[[groups.pages]]
+slug = "troubleshooting"
+local = true
+
+[[groups]]
+title = "Consoles"
+[[groups.pages]]
+slug = "web-ui"
+title = "Control Room"
+description = "The web console: its screens, routes and charts."
+[[groups.pages]]
+slug = "tui"
+title = "Terminal console"
+description = "cerberus tui: views, keys and tokens."
+[[groups.pages]]
+slug = "screenshots"
+local = true
+
+[[groups]]
+title = "Alerts"
+[[groups.pages]]
+slug = "how-to-alerts"
+title = "Rules and thresholds"
+description = "What triggers each alert, and how to tune or silence it."
+[[groups.pages]]
+slug = "ml-anomaly-detection"
+title = "Anomaly detection"
+description = "How traffic windows are scored against a learned baseline."
+[[groups.pages]]
+slug = "threat-and-anomaly-patterns"
+title = "Reading the signals"
+description = "What scans, floods and spikes look like in Cerberus, and what it does not claim."
+[[groups.pages]]
+slug = "notifications"
+title = "Notifications"
+description = "Send alerts to Slack, Microsoft Teams, a webhook or syslog."
+[[groups.pages]]
+slug = "packet-capture"
+title = "Packet capture"
+description = "Save pcapng files around alerts or on demand."
+
+[[groups]]
+title = "Industrial networks"
+[[groups.pages]]
+slug = "industrial-protocols"
+title = "Protocols, assets and zones"
+description = "Protocol decoding, asset inventory, flow baseline, zones and conduits."
+[[groups.pages]]
+slug = "advisories"
+title = "Security advisories"
+description = "Match devices against published ICS advisories, offline."
+[[groups.pages]]
+slug = "attack-mapping"
+title = "ATT&CK for ICS mapping"
+description = "The MITRE techniques attached to each rule."
+
+[[groups]]
+title = "Control"
+[[groups.pages]]
+slug = "active-response"
+title = "Blocking traffic"
+description = "Filter rules and the blocklist, dry run, and the safety rails."
+[[groups.pages]]
+slug = "access-control"
+title = "Access control"
+description = "Roles, API tokens and OIDC sign-in."
+
+[[groups]]
+title = "Reference"
+[[groups.pages]]
+slug = "api-reference"
+title = "HTTP API"
+description = "REST endpoints and Prometheus metrics."

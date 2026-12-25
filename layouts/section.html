@@ -1,0 +1,17 @@
+{{ define "main" }}
+<main id="main" class="wrap docs-index">
+  <h1>{{ .Title }}</h1>
+  <p class="lead">{{ .Description }}</p>
+  {{- range hugo.Data.nav.groups }}
+  <section>
+    <h2>{{ .title }}</h2>
+    <dl>
+    {{- range .pages }}
+      {{- $p := site.GetPage (printf "/docs/%s" .slug) }}
+      <div><dt><a href="{{ $p.RelPermalink }}">{{ $p.Title }}</a></dt><dd>{{ $p.Description }}</dd></div>
+    {{- end }}
+    </dl>
+  </section>
+  {{- end }}
+</main>
+{{ end }}
