@@ -215,7 +215,7 @@ func actor(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	label := ""
-	if p, ok := auth.FromContext(r.Context()); ok && p.Name != auth.AdminTokenName {
+	if p, ok := auth.FromContext(r.Context()); ok && !sharedAdminToken(p) {
 		label = sanitizeLabel(p.Name)
 	}
 	if label == "" {
@@ -225,6 +225,15 @@ func actor(r *http.Request) string {
 		label = "api"
 	}
 	return label + "@" + host
+}
+
+// sharedAdminToken reports whether p is the one shared CERBERUS_API_TOKEN
+// admin principal, whose callers may name themselves with X-Cerberus-Actor.
+// Named tokens and signed-in users are recorded by their own name, so the
+// check is pinned to the token method: an OIDC user who happens to be called
+// "api-token" must not inherit the exemption.
+func sharedAdminToken(p auth.Principal) bool {
+	return p.Method == auth.MethodToken && p.Name == auth.AdminTokenName
 }
 
 func sanitizeLabel(s string) string {

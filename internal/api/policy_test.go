@@ -83,15 +83,33 @@ func TestPolicyAPI_AuthAndThrottling(t *testing.T) {
 		rr.Header().Get("WWW-Authenticate") == "" {
 		t.Fatalf("missing token: %d", rr.Code)
 	}
-	for i := 1; i < authFailBudget; i++ {
-		if rr := do(t, h, http.MethodPost, "/api/v1/policy/rules", "wrong-token-xxxxxxxx", body); rr.Code != http.StatusUnauthorized {
-			t.Fatalf("attempt %d: %d", i, rr.Code)
+	// Repeated wrong tokens are refused and eventually throttled for this client.
+	got429 := false
+	for i := 0; i < authFailBudget+2; i++ {
+		rr := do(t, h, http.MethodPost, "/api/v1/policy/rules", "wrong-token-xxxxxxxx", body)
+		switch rr.Code {
+		case http.StatusUnauthorized:
+		case http.StatusTooManyRequests:
+			if rr.Header().Get("Retry-After") == "" {
+				t.Fatal("429 without Retry-After")
+			}
+			got429 = true
+		default:
+			t.Fatalf("attempt %d: unexpected %d", i, rr.Code)
 		}
 	}
-	// Budget exhausted: even the right token is refused for this client.
+	if !got429 {
+		t.Fatal("client was never throttled after repeated bad tokens")
+	}
+	// A valid token is served even though this client is over budget: a
+	// failed-auth flood must never lock out a legitimate caller (behind a
+	// reverse proxy they all share one address).
 	rr := do(t, h, http.MethodPost, "/api/v1/policy/rules", testToken, body)
-	if rr.Code != http.StatusTooManyRequests || rr.Header().Get("Retry-After") == "" {
-		t.Fatalf("expected 429, got %d", rr.Code)
+	if rr.Code == http.StatusTooManyRequests {
+		t.Fatalf("valid token was throttled: %d %s", rr.Code, rr.Body)
+	}
+	if rr.Code >= 400 {
+		t.Fatalf("valid token rejected: %d %s", rr.Code, rr.Body)
 	}
 }
 
