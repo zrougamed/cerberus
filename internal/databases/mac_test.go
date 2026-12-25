@@ -118,7 +118,14 @@ func TestOUIOldCacheAddsEntriesMissingFromSnapshot(t *testing.T) {
 	if err := os.WriteFile(path, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-40 * 24 * time.Hour)
+	// The cache must be dated before the embedded snapshot for it to count as
+	// older. Anchor to the snapshot date itself, not the wall clock, so the
+	// test does not rot once real time passes snapshot + N days.
+	_, snap, err := parseEmbeddedOUI(embeddedOUI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := snap.Add(-24 * time.Hour)
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
