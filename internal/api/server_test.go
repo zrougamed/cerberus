@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/zrougamed/cerberus/internal/alerts"
 	"github.com/zrougamed/cerberus/internal/kstats"
@@ -477,5 +478,22 @@ func TestDocsAndOpenAPIEndpoints(t *testing.T) {
 	}
 	if !strings.Contains(rr.Body.String(), "SwaggerUIBundle") {
 		t.Fatal("docs HTML missing Swagger UI bootstrap")
+	}
+}
+
+func TestEscapeLabelValue_DropsControlAndInvalidUTF8(t *testing.T) {
+	// A DNS name observed on the wire could carry a newline, a NUL or invalid
+	// UTF-8; none may reach the /metrics text exposition verbatim.
+	got := escapeLabelValue("ok\nnext\x00\xff end")
+	for _, r := range got {
+		if r == '\n' || r == 0 || r == utf8.RuneError {
+			t.Fatalf("control/invalid byte survived: %q", got)
+		}
+	}
+	if !utf8.ValidString(got) {
+		t.Fatalf("not valid UTF-8: %q", got)
+	}
+	if !strings.Contains(got, `\n`) || !strings.Contains(got, "ok") || !strings.Contains(got, "end") {
+		t.Fatalf("expected escaped newline and kept text: %q", got)
 	}
 }

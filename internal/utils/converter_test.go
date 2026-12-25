@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/zrougamed/cerberus/internal/models"
@@ -195,5 +196,36 @@ func TestEventIPStringIPv6(t *testing.T) {
 	}
 	if got := EventDstIPString(evt); got != "2606:4700:4700::11" {
 		t.Fatalf("expected 2606:4700:4700::11, got %q", got)
+	}
+}
+
+// Device- and network-supplied L7 strings must not carry control bytes or
+// terminal escapes into the console, logs or /metrics. See the hardening in
+// cleanText and its callers.
+func TestL7Inspectors_StripControlBytes(t *testing.T) {
+	var dns [models.L7PayloadSize]byte
+	dns[5] = 1 // one question
+	label := "a\x1b]0;x\x07b"
+	dns[12] = byte(len(label))
+	copy(dns[13:], label)
+	dns[13+len(label)+2] = 1 // QTYPE A
+	if got := InspectDNS(dns); strings.ContainsAny(got, "\x1b\x07\x00") {
+		t.Fatalf("DNS name kept control bytes: %q", got)
+	}
+
+	var http [models.L7PayloadSize]byte
+	copy(http[:], []byte("GET /ok\x1b[2J\x00 HTTP/1.1\r\nHost: h\x07ost.local\r\n\r\n"))
+	if h := ExtractHTTPHost(http); h != "host.local" {
+		t.Fatalf("HTTP host kept control bytes: %q", h)
+	}
+	if _, p := InspectHTTP(http); strings.ContainsAny(p, "\x00\x1b") {
+		t.Fatalf("HTTP path kept control bytes: %q", p)
+	}
+
+	d, _, _, _, _ := InspectDNSDetails(dns)
+	for _, r := range d {
+		if r == 0x1b || r == 0x07 || r == 0 {
+			t.Fatalf("InspectDNSDetails kept control bytes: %q", d)
+		}
 	}
 }

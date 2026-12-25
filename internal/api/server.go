@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/zrougamed/cerberus/internal/auth"
 	"github.com/zrougamed/cerberus/internal/capture"
@@ -509,8 +511,29 @@ func (s *Server) writeKernelMetrics(w io.Writer) {
 }
 
 func escapeLabelValue(value string) string {
-	replacer := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
-	return replacer.Replace(value)
+	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(value)
+	// Drop control characters and invalid UTF-8 so a crafted label value
+	// (e.g. a DNS name observed on the wire) cannot break the /metrics text
+	// exposition or a scrape. Printable text is unchanged.
+	clean := true
+	for _, r := range escaped {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return escaped
+	}
+	var b strings.Builder
+	b.Grow(len(escaped))
+	for _, r := range escaped {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func topMap(values map[string]int, limit int) map[string]int {

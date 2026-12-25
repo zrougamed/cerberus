@@ -6,9 +6,42 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/zrougamed/cerberus/internal/models"
 )
+
+// cleanText keeps printable, valid-UTF-8 runes and drops control characters
+// and invalid bytes. The L7 inspectors read attacker-influenced bytes off
+// the wire (DNS names, HTTP hosts and paths, TLS SNI); without this a crafted
+// value could smuggle ANSI/OSC terminal escapes into the operator console and
+// logs, or break the /metrics text exposition. Legitimate host names and
+// paths are unaffected.
+func cleanText(s string) string {
+	if s == "" {
+		return s
+	}
+	clean := true
+	for _, r := range s {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
 
 func Contains(slice []string, item string) bool {
 	return slices.Contains(slice, item)
@@ -170,7 +203,7 @@ func InspectDNS(payload [models.L7PayloadSize]byte) string {
 	}
 
 	if len(domain) > 0 {
-		return strings.Join(domain, ".")
+		return cleanText(strings.Join(domain, "."))
 	}
 	return ""
 }
@@ -212,7 +245,7 @@ func InspectHTTP(payload [models.L7PayloadSize]byte) (method string, path string
 		}
 	}
 
-	return method, path
+	return method, cleanText(path)
 }
 
 func ExtractHTTPHost(payload [models.L7PayloadSize]byte) string {
@@ -244,7 +277,7 @@ func ExtractHTTPHost(payload [models.L7PayloadSize]byte) string {
 		if idx := strings.Index(l, ":"); idx > 0 {
 			key := strings.TrimSpace(l[:idx])
 			if strings.EqualFold(key, "Host") {
-				return strings.TrimSpace(l[idx+1:])
+				return cleanText(strings.TrimSpace(l[idx+1:]))
 			}
 		}
 	}
@@ -390,7 +423,7 @@ func InspectDNSDetails(payload [models.L7PayloadSize]byte) (domain, queryType, r
 			offset = rdataEnd
 		}
 	}
-	return domain, queryType, responseCode, responseDomain, isResponse
+	return cleanText(domain), queryType, responseCode, cleanText(responseDomain), isResponse
 }
 
 // InspectTLS extracts the Server Name Indication from a TLS Client Hello
@@ -480,7 +513,7 @@ func parseClientHelloSNI(b []byte) string {
 				return ""
 			}
 			if nameType == 0 { // host_name
-				return strings.ToLower(string(list[:nameLen]))
+				return cleanText(strings.ToLower(string(list[:nameLen])))
 			}
 			list = list[nameLen:]
 		}
