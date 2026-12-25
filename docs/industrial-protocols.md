@@ -5,13 +5,11 @@ Cerberus decodes industrial control protocols in user space, from the first
 UDP event. No BPF change and no extra kernel work is involved, so enabling it
 costs nothing on networks that don't carry this traffic.
 
-Supported today: **Modbus/TCP** (TCP 502), **S7comm** (ISO-on-TCP, TCP
-102, with S7comm-plus detected and counted) and **DNP3** (TCP and UDP
-20000), **EtherNet/IP + CIP** (TCP and UDP 44818), **BACnet/IP** (UDP
-47808), **IEC 60870-5-104** (TCP 2404), **OPC UA** binary (TCP 4840) and
-**MQTT** (TCP 1883) and **PROFINET DCP** (Ethernet, ethertype 0x8892). Planned:
-EtherNet/IP + CIP, BACnet/IP, IEC 104, OPC UA, MQTT and PROFINET DCP (see
-the `industrial` label on the issue tracker).
+Supported protocols: **Modbus/TCP** (TCP 502), **S7comm** (ISO-on-TCP, TCP
+102, with S7comm-plus detected and counted), **DNP3** (TCP and UDP 20000),
+**EtherNet/IP + CIP** (TCP and UDP 44818), **BACnet/IP** (UDP 47808),
+**IEC 60870-5-104** (TCP 2404), **OPC UA** binary (TCP 4840), **MQTT** (TCP
+1883) and **PROFINET DCP** (Ethernet, ethertype 0x8892).
 
 ## What is recorded
 
