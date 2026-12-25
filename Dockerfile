@@ -49,10 +49,11 @@ RUN CGO_ENABLED=0 go build \
     -o cerberus cmd/cerberus/main.go
 
 # Runtime stage
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
 
-# Install minimal runtime dependencies
-RUN apk add --no-cache \
+# Apply Alpine security updates released after the pinned base image, then
+# install minimal runtime dependencies.
+RUN apk upgrade --no-cache && apk add --no-cache \
     ca-certificates \
     iproute2
 
