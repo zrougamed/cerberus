@@ -121,6 +121,13 @@ tokens and OIDC sign-in are described in [access-control.md](access-control.md).
 Serve Cerberus over HTTPS (a reverse proxy works) before using sign-in or
 tokens across a network.
 
+Repeated failed authentication from one client address is rate-limited
+(HTTP 429 with `Retry-After`); a request that presents a valid token or
+session is never throttled. The client address is the connection's remote
+address, so behind a reverse proxy every caller shares the proxy's address
+and the limit becomes global to failed attempts — valid callers are still
+served. The server does not read `X-Forwarded-For`.
+
 ## Related
 
 - [web-ui.md](web-ui.md) — which endpoints each UI route calls.

@@ -14,23 +14,35 @@ func (s *Server) SetAuth(a *auth.Authenticator) {
 	s.auth = a
 }
 
-// principal resolves the caller, counting failed bearer tokens against the
-// client's rate limit.
+// principal resolves the caller. Only a credential that is presented and
+// rejected counts against the client's rate limit; a request that carries a
+// valid credential is always resolved, even when the client address is over
+// budget. That matters behind a reverse proxy, where every caller shares one
+// address: a flood of bad tokens there must not lock out legitimate users.
 func (s *Server) principal(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
-	client := clientIP(r)
-	if !s.authLimit.allow(client) {
-		w.Header().Set("Retry-After", "60")
-		writeError(w, http.StatusTooManyRequests, "too many failed authentication attempts")
-		return auth.Principal{}, false
-	}
 	p, err := s.auth.Resolve(r)
 	if err != nil {
-		s.authLimit.fail(client)
-		w.Header().Set("WWW-Authenticate", `Bearer realm="cerberus"`)
-		writeError(w, http.StatusUnauthorized, "missing or invalid bearer token")
+		if !s.throttleFailed(w, clientIP(r)) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="cerberus"`)
+			writeError(w, http.StatusUnauthorized, "missing or invalid bearer token")
+		}
 		return auth.Principal{}, false
 	}
 	return p, true
+}
+
+// throttleFailed records a failed or anonymous authentication attempt from
+// client and, if the client is now over budget, writes a 429 and reports
+// true. Otherwise it writes nothing and the caller sends its own 401. It is
+// never reached for a request that resolved to a real principal.
+func (s *Server) throttleFailed(w http.ResponseWriter, client string) bool {
+	s.authLimit.fail(client)
+	if !s.authLimit.allow(client) {
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "too many failed authentication attempts")
+		return true
+	}
+	return false
 }
 
 // requireRole guards an endpoint: the caller needs at least min, and a
@@ -47,10 +59,12 @@ func (s *Server) requireRole(min auth.Role, next http.Handler, disabled string) 
 			return
 		}
 		if p.Role == auth.RoleNone {
-			// Unauthenticated writes count against the budget, as before.
-			s.authLimit.fail(clientIP(r))
-			w.Header().Set("WWW-Authenticate", `Bearer realm="cerberus"`)
-			writeError(w, http.StatusUnauthorized, "sign in or send a bearer token")
+			// An anonymous write is a failed attempt and counts against the
+			// budget, but a caller that authenticated never reaches here.
+			if !s.throttleFailed(w, clientIP(r)) {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="cerberus"`)
+				writeError(w, http.StatusUnauthorized, "sign in or send a bearer token")
+			}
 			return
 		}
 		if !auth.CheckCSRF(p, r) {
