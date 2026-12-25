@@ -206,5 +206,7 @@ jobs:
           build-args: |
             COMMIT=${{ steps.build_meta.outputs.commit }}
             BUILD_DATE=${{ steps.build_meta.outputs.date }}
+          # Always rebuild the runtime stage: a cached layer would hold old packages.
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -16,6 +16,7 @@ env:
   STATICCHECK_VERSION: v0.8.2   # 2026.2.2
   GOVULNCHECK_VERSION: v1.9.0
   GOSEC_VERSION: v2.30.0
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -266,6 +267,17 @@ jobs:
       - name: Test image structure
         run: |
           docker run --rm cerberus:test ls -lh /app/
+
+      # The image is scanned from an archive so the scanner does not need
+      # access to the Docker socket.
+      - name: Scan image (fails on High/Critical vulnerabilities with a fix)
+        run: |
+          mkdir -p "${RUNNER_TEMP}/scan"
+          docker save cerberus:test -o "${RUNNER_TEMP}/scan/image.tar"
+          docker run --rm -v "${RUNNER_TEMP}/scan:/scan:ro" "${TRIVY_IMAGE}" image \
+            --input /scan/image.tar --scanners vuln,secret \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --timeout 15m
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # Summary
