@@ -260,15 +260,14 @@ industrial:
 
 These alerts end in `outside allowed_writes` and repeat at most once per
 `realert_seconds` for the same source, target, unit, table and range. A source
-that keeps changing ranges therefore raises many alerts. Such a flood can push
-older ones out of the alert history, drop notifications and make other
-industrial alerts repeat early.
+that keeps changing ranges therefore raises many alerts. Such a flood can drop
+notifications and make other industrial alerts repeat early. In the alert
+history it replaces its own older alerts first.
 
-This checks addresses, not values, and only the first Modbus frame in each TCP
-segment. Later frames in the same segment are not checked, and a request split
-across segments can be missed or read as a wrong address, such as 0.
-Vendor-specific function codes and ports other
-than 502 are not covered, and the source IP is taken on trust.
+This checks addresses, not values. Vendor-specific function codes and ports
+other than 502 are not covered, and the source IP is taken on trust. Requests
+that start past the first 128 bytes of a segment, or arrive out of order, can
+be missed; see [Limits](#limits).
 
 ## S7comm
 

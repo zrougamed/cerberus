@@ -244,6 +244,8 @@ func TestParse_IndustrialUnknownFieldRejected(t *testing.T) {
 		bad            bool
 	}{
 		{"yaml typo", ".yaml", "industrial:\n  modbus_write:\n    allowed_source: [10.0.0.9]\n", true},
+		{"allowed_writes typo", ".yaml", "industrial:\n  modbus_write:\n    allowed_sources: [10.0.0.9]\n    allowed_write: [{source: 10.0.0.9, coils: ['1']}]\n", true},
+		{"allowed_writes entry typo", ".yaml", "industrial:\n  modbus_write:\n    allowed_sources: [10.0.0.9]\n    allowed_writes: [{source: 10.0.0.9, destinaton: 10.0.0.5, coils: ['1']}]\n", true},
 		{"json typo", ".json", `{"industrial":{"modbus_write":{"allowed_source":["10.0.0.9"]}}}`, true},
 		{"json typo, other case", ".json", `{"Industrial":{"modbus_write":{"allowed_source":["10.0.0.9"]}}}`, true},
 		{"yaml valid with anchor", ".yaml", "x-scada: &s [10.0.0.9]\nindustrial:\n  modbus_write:\n    allowed_sources: *s\n", false},
@@ -255,7 +257,7 @@ func TestParse_IndustrialUnknownFieldRejected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := Parse([]byte(tt.doc), tt.ext)
-			if tt.bad != (err != nil) || tt.bad && !strings.Contains(err.Error(), "allowed_source") {
+			if tt.bad != (err != nil) || tt.bad && !strings.Contains(err.Error(), "industrial: ") {
 				t.Fatalf("err = %v, want error %v", err, tt.bad)
 			}
 		})
