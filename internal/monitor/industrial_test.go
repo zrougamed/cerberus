@@ -816,3 +816,18 @@ func TestOutsideAllowedWrites_IPv4Mapped(t *testing.T) {
 		t.Fatal("unlisted address allowed for a mapped source")
 	}
 }
+
+// The TC program labels packets from ports 80, 443, 8080 and 8443 by
+// content; transaction id 0x1603 looks like a TLS record.
+func TestTrackEvent_ModbusWriteAlertsWhateverTheLabel(t *testing.T) {
+	for _, label := range []uint8{models.EVENT_TYPE_TCP, models.EVENT_TYPE_TLS, models.EVENT_TYPE_HTTP} {
+		nm := newIndustrialMonitor(t, nil)
+		evt := modbusEvent(1, "10.0.0.9", "10.0.0.5", 8443, 502, 1, 0x06, 0x01, 0xF4, 0, 1)
+		evt.L7Payload[0], evt.L7Payload[1] = 0x16, 0x03
+		evt.EventType = label
+		nm.TrackEvent(evt)
+		if got := industrialAlerts(nm); len(got) != 1 {
+			t.Errorf("event type %d: alerts = %+v, want 1", label, got)
+		}
+	}
+}

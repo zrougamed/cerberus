@@ -168,12 +168,16 @@ func (nm *NetworkMonitor) trackIndustrial(device *models.DeviceInfo, evt *models
 	var msg industrial.Message
 	var ok bool
 	switch evt.EventType {
-	case models.EVENT_TYPE_TCP, models.EVENT_TYPE_UDP:
-		msg, ok = industrial.Decode(evt.Protocol, evt.SrcPort, evt.DstPort, evt.L7Payload[:])
 	case models.EVENT_TYPE_PROFINET:
 		// Ethernet-only: the stations are named by MAC address.
 		msg, ok = industrial.DecodeDCP(evt.L7Payload[:])
 		srcIP, dstIP = utils.MacToString(evt.SrcMac), utils.MacToString(evt.DstMac)
+	default:
+		// Decode goes by protocol and port, not by event type: the TC
+		// program labels a packet HTTP or TLS from either port, so a client
+		// can pick a source port that changes the label of an industrial
+		// request.
+		msg, ok = industrial.Decode(evt.Protocol, evt.SrcPort, evt.DstPort, evt.L7Payload[:])
 	}
 	if !ok {
 		return
