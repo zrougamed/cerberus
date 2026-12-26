@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -40,6 +41,7 @@ type industrialRule struct {
 	cfg       alerts.IndustrialRule
 	allow     []netip.Prefix
 	allowMACs []string // for Ethernet-only protocols (PROFINET DCP)
+	writes    []alerts.WriteLimit
 }
 
 func (r *industrialRule) allows(addr string) bool {
@@ -54,6 +56,60 @@ func (r *industrialRule) allows(addr string) bool {
 		}
 	}
 	return false
+}
+
+// outsideAllowedWrites reports whether srcIP has write ranges configured and
+// msg is not entirely inside those that apply to this target and unit.
+func (r *industrialRule) outsideAllowedWrites(msg industrial.Message, srcIP, dstIP string) bool {
+	if len(r.writes) == 0 {
+		return false
+	}
+	src, err := netip.ParseAddr(srcIP)
+	if err != nil {
+		return false
+	}
+	// An unparsable target matches no entry that names a destination.
+	dst, _ := netip.ParseAddr(dstIP)
+	table := industrial.ModbusWriteTable(msg.Function)
+	limited := false
+	var ranges []alerts.AddressRange
+	for _, w := range r.writes {
+		if !w.Source.Contains(src.Unmap()) {
+			continue
+		}
+		limited = true
+		if w.Destination.IsValid() && !w.Destination.Contains(dst.Unmap()) {
+			continue
+		}
+		if w.Unit != nil && *w.Unit != msg.Unit {
+			continue
+		}
+		switch table {
+		case industrial.ModbusCoils:
+			ranges = append(ranges, w.Coils...)
+		case industrial.ModbusHoldingRegisters:
+			ranges = append(ranges, w.HoldingRegisters...)
+		}
+	}
+	return limited && !(msg.HasRange && covered(ranges, msg.Address, msg.Quantity))
+}
+
+// covered reports whether every address in [start, start+quantity-1] is in
+// some range. It sorts ranges in place.
+func covered(ranges []alerts.AddressRange, start, quantity uint16) bool {
+	if quantity == 0 {
+		return false
+	}
+	slices.SortFunc(ranges, func(a, b alerts.AddressRange) int { return cmp.Compare(a.First, b.First) })
+	// int, so a write running past 65535 is never covered.
+	next, last := int(start), int(start)+int(quantity)-1
+	for _, r := range ranges {
+		if int(r.First) > next {
+			break
+		}
+		next = max(next, int(r.Last)+1)
+	}
+	return next > last
 }
 
 // industrialRuleTarget is what a rule alerts on: requests of one class, or
@@ -100,7 +156,7 @@ func newIndustrialRules(cfg alerts.IndustrialConfig) map[string]*industrialRule 
 		if !ok || !r.Rule.Enabled {
 			continue
 		}
-		rules[target.key()] = &industrialRule{id: r.ID, cfg: *r.Rule, allow: r.Rule.SourcePrefixes(), allowMACs: r.Rule.SourceMACs()}
+		rules[target.key()] = &industrialRule{id: r.ID, cfg: *r.Rule, allow: r.Rule.SourcePrefixes(), allowMACs: r.Rule.SourceMACs(), writes: r.Rule.WriteLimits()}
 	}
 	return rules
 }
@@ -186,14 +242,32 @@ func (nm *NetworkMonitor) checkIndustrialAlert(device *models.DeviceInfo, msg in
 		keys = append(keys, industrialRuleTarget{protocol: msg.Protocol, flag: msg.Flag}.key())
 	}
 	for _, k := range keys {
-		if rule := nm.industrialRules[k]; rule != nil && !rule.allows(srcIP) {
-			nm.raiseIndustrialAlert(rule, device, msg, srcIP, dstIP, now)
+		rule := nm.industrialRules[k]
+		if rule == nil {
+			continue
 		}
+		outside := false
+		if rule.allows(srcIP) {
+			if outside = rule.outsideAllowedWrites(msg, srcIP, dstIP); !outside {
+				continue
+			}
+		}
+		nm.raiseIndustrialAlert(rule, device, msg, srcIP, dstIP, outside, now)
 	}
 }
 
-func (nm *NetworkMonitor) raiseIndustrialAlert(rule *industrialRule, device *models.DeviceInfo, msg industrial.Message, srcIP, dstIP string, now time.Time) {
+// raiseIndustrialAlert records an alert unless the same one fired within
+// realert_seconds. outside marks a write by an allowed source that is not in
+// its allowed_writes.
+func (nm *NetworkMonitor) raiseIndustrialAlert(rule *industrialRule, device *models.DeviceInfo, msg industrial.Message, srcIP, dstIP string, outside bool, now time.Time) {
 	key := fmt.Sprintf("%s|%s|%s|%d", device.MAC, rule.id, dstIP, msg.Unit)
+	text := industrialAlertMessage(msg, srcIP, dstIP)
+	if outside {
+		// One out-of-range write must not mask another. The source IP is
+		// included because hosts behind one router share a MAC.
+		key += fmt.Sprintf("|%s|%s|%d+%d", srcIP, industrial.ModbusWriteTable(msg.Function), msg.Address, msg.Quantity)
+		text += ", outside allowed_writes"
+	}
 	gap := time.Duration(rule.cfg.RealertSeconds) * time.Second
 	if last, ok := nm.industrialLast[key]; ok && now.Sub(last) < gap {
 		return
@@ -208,7 +282,7 @@ func (nm *NetworkMonitor) raiseIndustrialAlert(rule *industrialRule, device *mod
 		Vendor:     device.Vendor,
 		Rule:       rule.id,
 		Severity:   rule.cfg.Severity,
-		Message:    industrialAlertMessage(msg, srcIP, dstIP),
+		Message:    text,
 		ObservedAt: now,
 	})
 }

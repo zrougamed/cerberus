@@ -147,7 +147,8 @@ start. Example: [`configs/alerts.watchlists.yaml`](../configs/alerts.watchlists.
 ## 4b. Industrial protocol alerts
 
 The industrial rules (`modbus_*`, `s7_*`, `dnp3_*`, `enip_*`, `bacnet_*`, `iec104_*`, `opcua_*`, `mqtt_*`) fire when a device sends that kind of request and its IP is not
-in the rule's `allowed_sources`. They re-alert per source, target and unit after
+in the rule's `allowed_sources`. `modbus_write` can also limit which addresses an
+allowed source writes (`allowed_writes`). They re-alert per source, target and unit (plus table and range for `allowed_writes`) after
 `realert_seconds` (default one hour). To test, point any Modbus client at a
 simulator on port 502 and write a register. Configuration and limits:
 [industrial-protocols.md](industrial-protocols.md).
@@ -189,6 +190,7 @@ write from a host that only read before. See
 | No alerts at all | Quiet traffic; or disable rules / anomaly in config |
 | Flag traffic to known-bad ranges | Add a `watchlists:` entry; watch `watchlist:<id>` alerts and `cerberus_watchlist_hits_total` |
 | Silence Modbus writes from the SCADA server | Add its IP to `industrial.modbus_write.allowed_sources` |
+| `outside allowed_writes` alerts from an allowed source | Compare the address, unit and target with its `industrial.modbus_write.allowed_writes` entries |
 | Webhook / Slack / Teams | Enable `notifications` and set `webhook.url`, `slack.webhook_url`, and/or `teams.webhook_url` — see [notifications.md](notifications.md) |
 
 ---

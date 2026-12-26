@@ -676,3 +676,143 @@ func TestTrackEvent_ProfinetAllowedMAC(t *testing.T) {
 		t.Fatalf("alerts from %v, want only the unlisted station", who)
 	}
 }
+
+// writeLimitConfig allows 10.0.0.9 and 10.0.0.8 to write, and limits .9 to
+// holding registers 100-119 and coils 0-7 on unit 1.
+func writeLimitConfig(c *alerts.IndustrialConfig) {
+	unit := uint8(1)
+	c.ModbusWrite.AllowedSources = []string{"10.0.0.9", "10.0.0.8"}
+	c.ModbusWrite.AllowedWrites = []alerts.AllowedWrite{
+		{Source: "10.0.0.9", Unit: &unit, HoldingRegisters: []string{"110-119"}, Coils: []string{"0-7"}},
+		{Source: "10.0.0.9", Unit: &unit, HoldingRegisters: []string{"100-109"}},
+	}
+}
+
+func TestTrackEvent_ModbusAllowedWrites(t *testing.T) {
+	tests := []struct {
+		name  string
+		unit  byte
+		pdu   []byte
+		alert bool
+	}{
+		{"register first address", 1, []byte{0x06, 0, 100, 0, 1}, false},
+		{"register last address", 1, []byte{0x06, 0, 119, 0, 1}, false},
+		{"register below", 1, []byte{0x06, 0, 99, 0, 1}, true},
+		{"register above", 1, []byte{0x06, 0, 120, 0, 1}, true},
+		{"spans adjacent entries", 1, []byte{0x10, 0, 105, 0, 10}, false},
+		{"partly outside", 1, []byte{0x10, 0, 118, 0, 3}, true},
+		{"zero count", 1, []byte{0x10, 0, 100, 0, 0}, true},
+		{"truncated request", 1, []byte{0x10, 0, 100}, true},
+		{"coil inside", 1, []byte{0x05, 0, 7, 0xFF, 0}, false},
+		{"coil outside", 1, []byte{0x05, 0, 8, 0xFF, 0}, true},
+		{"coils inside", 1, []byte{0x0F, 0, 0, 0, 8, 1, 0xFF}, false},
+		{"coils outside", 1, []byte{0x0F, 0, 0, 0, 9, 2, 0xFF, 1}, true},
+		{"coil at a register address", 1, []byte{0x05, 0, 100, 0xFF, 0}, true},
+		{"mask write inside", 1, []byte{0x16, 0, 100, 0, 0, 0, 0}, false},
+		{"mask write outside", 1, []byte{0x16, 0, 120, 0, 0, 0, 0}, true},
+		{"fc23 reads outside, writes inside", 1, []byte{0x17, 0, 0, 0, 1, 0, 100, 0, 1, 2, 0, 1}, false},
+		{"fc23 reads inside, writes outside", 1, []byte{0x17, 0, 100, 0, 1, 0, 0, 0, 1, 2, 0, 1}, true},
+		{"write file record", 1, []byte{0x15, 9, 6, 0, 4, 0, 7, 0, 1, 0, 1}, true},
+		{"other unit", 2, []byte{0x06, 0, 100, 0, 1}, true},
+		{"broadcast unit", 0, []byte{0x06, 0, 100, 0, 1}, true},
+		{"read", 1, []byte{0x03, 0, 0, 0, 1}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			nm := newIndustrialMonitor(t, writeLimitConfig)
+			nm.TrackEvent(modbusEvent(1, "10.0.0.9", "10.0.0.5", 50000, 502, tt.unit, tt.pdu...))
+			if got := industrialAlerts(nm); (len(got) == 1) != tt.alert || len(got) > 1 {
+				t.Fatalf("alerts = %+v, want alert %v", got, tt.alert)
+			}
+		})
+	}
+}
+
+func TestTrackEvent_ModbusAllowedWritesScope(t *testing.T) {
+	// An allowed source without an entry keeps today's behaviour.
+	nm := newIndustrialMonitor(t, writeLimitConfig)
+	nm.TrackEvent(modbusEvent(2, "10.0.0.8", "10.0.0.5", 50000, 502, 9, 0x06, 0xFF, 0xFF, 0, 1))
+	if got := industrialAlerts(nm); len(got) != 0 {
+		t.Fatalf("source without ranges alerted: %+v", got)
+	}
+
+	toOnePLC := func(c *alerts.IndustrialConfig) {
+		c.ModbusWrite.AllowedSources = []string{"10.0.0.0/24"}
+		c.ModbusWrite.AllowedWrites = []alerts.AllowedWrite{
+			{Source: "10.0.0.9", Destination: "10.0.0.5", HoldingRegisters: []string{"65535", "0-10"}},
+		}
+	}
+	nm = newIndustrialMonitor(t, toOnePLC)
+	nm.TrackEvent(modbusEvent(1, "10.0.0.9", "10.0.0.5", 50000, 502, 3, 0x06, 0, 5, 0, 1))
+	nm.TrackEvent(modbusEvent(1, "10.0.0.9", "10.0.0.5", 50000, 502, 3, 0x06, 0xFF, 0xFF, 0, 1))
+	if got := industrialAlerts(nm); len(got) != 0 {
+		t.Fatalf("in-range writes alerted: %+v", got)
+	}
+	// Running past the last address is not covered by a range at 0.
+	nm.TrackEvent(modbusEvent(1, "10.0.0.9", "10.0.0.5", 50000, 502, 3, 0x10, 0xFF, 0xFF, 0, 2))
+	// No entry covers this target.
+	nm.TrackEvent(modbusEvent(1, "10.0.0.9", "10.0.0.6", 50000, 502, 3, 0x06, 0, 5, 0, 1))
+	if got := industrialAlerts(nm); len(got) != 2 {
+		t.Fatalf("alerts = %+v, want 2", got)
+	}
+}
+
+func TestTrackEvent_ModbusAllowedWritesRealert(t *testing.T) {
+	nm := newIndustrialMonitor(t, writeLimitConfig)
+	send := func(src string, pdu ...byte) {
+		nm.TrackEvent(modbusEvent(1, src, "10.0.0.5", 50000, 502, 1, pdu...))
+	}
+	send("10.0.0.9", 0x06, 0, 200, 0, 1)
+	send("10.0.0.9", 0x06, 0, 200, 0, 2) // same range, new value
+	got := industrialAlerts(nm)
+	want := "Modbus write_single_register from 10.0.0.9 to 10.0.0.5 unit 1, address 200 count 1, outside allowed_writes"
+	if len(got) != 1 || got[0].Message != want {
+		t.Fatalf("alerts = %+v, want one %q", got, want)
+	}
+	send("10.0.0.9", 0x06, 0, 201, 0, 1)    // other range
+	send("10.0.0.9", 0x05, 0, 200, 0xFF, 0) // same numbers, other table
+	if got := industrialAlerts(nm); len(got) != 3 {
+		t.Fatalf("alerts = %+v, want 3", got)
+	}
+	send("10.0.0.9", 0x10, 0, 200, 0, 2) // same start, longer range
+	if got := industrialAlerts(nm); len(got) != 4 {
+		t.Fatalf("alerts = %+v, want 4", got)
+	}
+
+	// Sources that are not allowed at all keep one alert per target and unit.
+	nm = newIndustrialMonitor(t, writeLimitConfig)
+	send("10.0.0.7", 0x06, 0, 200, 0, 1)
+	send("10.0.0.7", 0x06, 0, 201, 0, 1)
+	if got := industrialAlerts(nm); len(got) != 1 || strings.Contains(got[0].Message, "allowed_writes") {
+		t.Fatalf("alerts = %+v, want one plain alert", got)
+	}
+}
+
+func TestTrackEvent_ModbusAllowedWritesRealertPerSource(t *testing.T) {
+	// Two hosts behind one router share a MAC.
+	nm := newIndustrialMonitor(t, func(c *alerts.IndustrialConfig) {
+		c.ModbusWrite.AllowedSources = []string{"10.0.0.0/24"}
+		c.ModbusWrite.AllowedWrites = []alerts.AllowedWrite{{Source: "10.0.0.0/24", Coils: []string{"0"}}}
+	})
+	nm.TrackEvent(modbusEvent(1, "10.0.0.9", "10.0.0.5", 50000, 502, 1, 0x06, 0, 1, 0, 1))
+	nm.TrackEvent(modbusEvent(1, "10.0.0.8", "10.0.0.5", 50000, 502, 1, 0x06, 0, 1, 0, 1))
+	if got := industrialAlerts(nm); len(got) != 2 {
+		t.Fatalf("alerts = %+v, want one per source", got)
+	}
+}
+
+func TestOutsideAllowedWrites_IPv4Mapped(t *testing.T) {
+	cfg := alerts.DefaultConfig().Industrial.ModbusWrite
+	cfg.AllowedSources = []string{"10.0.0.9"}
+	cfg.AllowedWrites = []alerts.AllowedWrite{{Source: "10.0.0.9", Destination: "10.0.0.5", HoldingRegisters: []string{"100"}}}
+	rule := &industrialRule{writes: cfg.WriteLimits()}
+	msg := industrial.Message{Function: 6, HasRange: true, Address: 100, Quantity: 1}
+
+	if rule.outsideAllowedWrites(msg, "::ffff:10.0.0.9", "::ffff:10.0.0.5") {
+		t.Fatal("listed address reported outside")
+	}
+	msg.Address = 101
+	if !rule.outsideAllowedWrites(msg, "::ffff:10.0.0.9", "::ffff:10.0.0.5") {
+		t.Fatal("unlisted address allowed for a mapped source")
+	}
+}

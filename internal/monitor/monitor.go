@@ -47,7 +47,7 @@ type NetworkMonitor struct {
 	watchlistLast  map[string]time.Time // device|list|remote -> last alert
 	// industrialRules maps "<protocol>|<class>" to its alert rule.
 	industrialRules  map[string]*industrialRule
-	industrialLast   map[string]time.Time // device|rule|target|unit -> last alert
+	industrialLast   map[string]time.Time // device|rule|target|unit[|source|table|range] -> last alert
 	industrialCounts map[IndustrialCountKey]uint64
 	flowBaseline     *flowBaseline       // nil when disabled
 	zones            *alerts.ZoneMatcher // nil without zones

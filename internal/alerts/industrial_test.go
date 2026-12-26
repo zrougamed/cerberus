@@ -161,3 +161,78 @@ func TestIndustrialRule_MACAllowList(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestParse_AllowedWrites(t *testing.T) {
+	t.Parallel()
+	for ext, doc := range map[string]string{
+		".yaml": `
+industrial:
+  modbus_write:
+    allowed_sources: ["10.0.0.0/24"]
+    allowed_writes:
+      - source: 10.0.0.9
+        destination: 10.0.0.5
+        unit: 0
+        holding_registers: ["100-119", " 7 "]
+      - source: 10.0.0.0/16
+        coils: ["0-65535"]
+`,
+		".json": `{"industrial":{"modbus_write":{"allowed_sources":["10.0.0.0/24"],"allowed_writes":[
+			{"source":"10.0.0.9","destination":"10.0.0.5","unit":0,"holding_registers":["100-119"," 7 "]},
+			{"source":"10.0.0.0/16","coils":["0-65535"]}]}}}`,
+	} {
+		cfg, err := Parse([]byte(doc), ext)
+		if err != nil {
+			t.Fatalf("%s: %v", ext, err)
+		}
+		got := cfg.Industrial.ModbusWrite.WriteLimits()
+		if len(got) != 2 {
+			t.Fatalf("%s: limits = %+v", ext, got)
+		}
+		if got[0].Unit == nil || *got[0].Unit != 0 || got[1].Unit != nil {
+			t.Fatalf("%s: unit 0 and unset must differ: %+v", ext, got)
+		}
+		want := []AddressRange{{First: 100, Last: 119}, {First: 7, Last: 7}}
+		if !reflect.DeepEqual(got[0].HoldingRegisters, want) || got[0].Destination.String() != "10.0.0.5/32" || got[1].Destination.IsValid() {
+			t.Fatalf("%s: limits = %+v", ext, got)
+		}
+	}
+}
+
+func TestParse_AllowedWritesValidation(t *testing.T) {
+	t.Parallel()
+	const ok = `source: 10.0.0.9, coils: ["1"]`
+	tests := []struct {
+		name, rule, entry, want string
+	}{
+		{"no source", "modbus_write", `coils: ["1"]`, "source"},
+		{"bad source", "modbus_write", `source: plc-01, coils: ["1"]`, "source"},
+		{"mac source", "modbus_write", `source: "00:1b:1b:aa:bb:cc", coils: ["1"]`, "source"},
+		{"mistyped source", "modbus_write", `source: 10.0.0.90, coils: ["1"]`, "not in allowed_sources"},
+		{"mapped cidr", "modbus_write", `source: "::ffff:10.0.0.0/120", coils: ["1"]`, "IPv4-mapped"},
+		{"mapped destination", "modbus_write", ok + `, destination: "::ffff:10.0.0.0/120"`, "IPv4-mapped"},
+		{"bad destination", "modbus_write", ok + `, destination: plc`, "destination"},
+		{"no ranges", "modbus_write", `source: 10.0.0.9`, "at least one range"},
+		{"reversed", "modbus_write", `source: 10.0.0.9, coils: ["119-100"]`, "zero-based"},
+		{"too big", "modbus_write", `source: 10.0.0.9, coils: ["65536"]`, "zero-based"},
+		{"not a number", "modbus_write", `source: 10.0.0.9, holding_registers: ["abc"]`, "zero-based"},
+		{"open range", "modbus_write", `source: 10.0.0.9, holding_registers: ["9-"]`, "zero-based"},
+		{"unit too big", "modbus_write", ok + `, unit: 256`, "parse alerts config"},
+		{"other rule", "modbus_diagnostic", ok, "only supported on modbus_write"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			doc := "industrial:\n  " + tt.rule + ":\n    allowed_sources: [10.0.0.9]\n    allowed_writes: [{" + tt.entry + "}]\n"
+			_, err := Parse([]byte(doc), ".yaml")
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to mention %q", err, tt.want)
+			}
+		})
+	}
+	// A misplaced key is reported even when the rule is off.
+	_, err := Parse([]byte("industrial:\n  s7_write:\n    enabled: false\n    allowed_writes: [{"+ok+"}]\n"), ".yaml")
+	if err == nil || !strings.Contains(err.Error(), "only supported on modbus_write") {
+		t.Fatalf("err = %v", err)
+	}
+}

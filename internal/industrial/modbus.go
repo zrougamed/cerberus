@@ -164,6 +164,24 @@ func modbusFunctionInfo(fc uint8, pdu []byte) (string, Class) {
 	return "unknown", ClassOther
 }
 
+// Tables a Modbus write function can change.
+const (
+	ModbusCoils            = "coils"
+	ModbusHoldingRegisters = "holding_registers"
+)
+
+// ModbusWriteTable names the table a write function changes, or "" when it
+// changes neither (for example write_file_record).
+func ModbusWriteTable(fc uint8) string {
+	switch fc {
+	case fcWriteSingleCoil, fcWriteMultipleCoils:
+		return ModbusCoils
+	case fcWriteSingleRegister, fcWriteMultipleRegisters, fcMaskWriteRegister, fcReadWriteMultiple:
+		return ModbusHoldingRegisters
+	}
+	return ""
+}
+
 // modbusRequestRange returns the coil/register range a request touches.
 // For read/write-multiple (23) it returns the written range, since that is
 // the part that changes the device.
