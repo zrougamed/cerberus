@@ -220,8 +220,8 @@ industrial:
     severity: high
 ```
 
-Invalid severities, negative `realert_seconds` or unparsable addresses refuse
-to start, like the rest of the alerts file.
+Invalid severities, negative `realert_seconds`, unparsable addresses or
+unknown keys anywhere under `industrial` refuse to start.
 
 ### Limiting what an allowed source may write
 

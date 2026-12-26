@@ -244,8 +244,14 @@ func Parse(data []byte, ext string) (Config, error) {
 		if err := json.Unmarshal(data, &overlay); err != nil {
 			return Config{}, fmt.Errorf("parse alerts config JSON: %w", err)
 		}
+		if err := checkIndustrialFieldsJSON(data); err != nil {
+			return Config{}, fmt.Errorf("parse alerts config JSON: %w", err)
+		}
 	case ".yaml", ".yml", "":
 		if err := yaml.Unmarshal(data, &overlay); err != nil {
+			return Config{}, fmt.Errorf("parse alerts config YAML: %w", err)
+		}
+		if err := checkIndustrialFieldsYAML(data); err != nil {
 			return Config{}, fmt.Errorf("parse alerts config YAML: %w", err)
 		}
 	default:

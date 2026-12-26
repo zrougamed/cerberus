@@ -1,13 +1,18 @@
 package alerts
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Rule ids raised by the industrial protocol decoders.
@@ -204,6 +209,43 @@ type industrialRuleOverlay struct {
 // industrialOverlay maps rule ids to their file settings. Unknown ids are
 // rejected so a typo does not silently leave a rule at its default.
 type industrialOverlay map[string]*industrialRuleOverlay
+
+// checkIndustrialFieldsYAML rejects unknown fields inside the industrial
+// section, where a misspelled key would silently widen what a rule trusts.
+// Other sections keep ignoring unknown keys.
+func checkIndustrialFieldsYAML(data []byte) error {
+	var doc struct {
+		Industrial industrialOverlay `yaml:"industrial"`
+		Rest       map[string]any    `yaml:",inline"`
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("industrial: %w", err)
+	}
+	return nil
+}
+
+// checkIndustrialFieldsJSON is checkIndustrialFieldsYAML for JSON files.
+func checkIndustrialFieldsJSON(data []byte) error {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	for key, raw := range doc {
+		// encoding/json matches keys without regard to case.
+		if !strings.EqualFold(key, "industrial") {
+			continue
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		var section industrialOverlay
+		if err := dec.Decode(&section); err != nil {
+			return fmt.Errorf("industrial: %w", err)
+		}
+	}
+	return nil
+}
 
 func defaultIndustrialConfig() IndustrialConfig {
 	rule := func(severity string) IndustrialRule {
