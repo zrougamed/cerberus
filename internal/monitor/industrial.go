@@ -161,27 +161,42 @@ func newIndustrialRules(cfg alerts.IndustrialConfig) map[string]*industrialRule 
 	return rules
 }
 
-// trackIndustrial runs the industrial decoders on TCP/UDP payloads, updates
-// the device counters and raises alerts for risky requests. Caller holds
-// nm.mu.
+// trackIndustrial runs the industrial decoders on a packet, updates the
+// device counters and raises alerts for risky requests. Caller holds nm.mu.
 func (nm *NetworkMonitor) trackIndustrial(device *models.DeviceInfo, evt *models.NetworkEvent, srcIP, dstIP string, now time.Time) {
-	var msg industrial.Message
-	var ok bool
-	switch evt.EventType {
-	case models.EVENT_TYPE_PROFINET:
+	if evt.EventType == models.EVENT_TYPE_PROFINET {
 		// Ethernet-only: the stations are named by MAC address.
-		msg, ok = industrial.DecodeDCP(evt.L7Payload[:])
-		srcIP, dstIP = utils.MacToString(evt.SrcMac), utils.MacToString(evt.DstMac)
-	default:
-		// Decode goes by protocol and port, not by event type: the TC
-		// program labels a packet HTTP or TLS from either port, so a client
-		// can pick a source port that changes the label of an industrial
-		// request.
-		msg, ok = industrial.Decode(evt.Protocol, evt.SrcPort, evt.DstPort, evt.L7Payload[:])
-	}
-	if !ok {
+		if msg, ok := industrial.DecodeDCP(evt.L7Payload[:]); ok {
+			nm.handleIndustrial(device, msg, utils.MacToString(evt.SrcMac), utils.MacToString(evt.DstMac), now)
+		}
 		return
 	}
+	// Decode goes by protocol and port, not by event type: the TC program
+	// labels a packet HTTP or TLS from either port, so a client can pick
+	// a source port that changes the label of an industrial request.
+	for _, msg := range nm.decodeIndustrial(evt, srcIP, dstIP) {
+		nm.handleIndustrial(device, msg, srcIP, dstIP, now)
+	}
+}
+
+func (nm *NetworkMonitor) decodeIndustrial(evt *models.NetworkEvent, srcIP, dstIP string) []industrial.Message {
+	toServer := evt.DstPort == industrial.ModbusPort
+	if evt.Protocol == ipProtoTCP && (toServer || evt.SrcPort == industrial.ModbusPort) {
+		key := industrial.StreamKey{Src: srcIP, Dst: dstIP, SrcPort: evt.SrcPort, DstPort: evt.DstPort, IfIndex: evt.IfIndex}
+		if evt.TCPFlags&tcpFlagSYN != 0 {
+			nm.modbusStreams.Reset(key)
+		}
+		if evt.PayloadLen > 0 {
+			return nm.modbusStreams.Decode(key, evt.TCPSeq, evt.L7Payload[:], int(evt.PayloadLen), !toServer)
+		}
+	}
+	if msg, ok := industrial.Decode(evt.Protocol, evt.SrcPort, evt.DstPort, evt.L7Payload[:]); ok {
+		return []industrial.Message{msg}
+	}
+	return nil
+}
+
+func (nm *NetworkMonitor) handleIndustrial(device *models.DeviceInfo, msg industrial.Message, srcIP, dstIP string, now time.Time) {
 	recordIndustrial(device, msg, dstIP, now)
 	if msg.Identity != nil && msg.Response {
 		nm.recordAsset(device, msg.Protocol, msg.Identity, now)

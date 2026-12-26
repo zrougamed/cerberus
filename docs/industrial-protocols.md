@@ -472,8 +472,10 @@ every industrial rule's allow-list; they only match Ethernet-only traffic.
 
 - DNP3 objects (which point is operated, with what value) are past the
   first header and not decoded. Data block CRCs are not checked.
-- Only the first 128 bytes of each segment are seen. One Modbus frame per
-  segment is decoded; a second frame packed in the same segment is not.
+- Only the first 128 bytes of each segment are seen. Every Modbus frame in
+  them is decoded, and a frame split across segments is joined. A frame that
+  starts past the first 128 bytes is not seen, for example one packed behind
+  a long write. Segments that arrive out of order are not joined.
 - Every protocol is matched on its registered port only.
 - SUBSCRIBE topics are not extracted: without connection state the MQTT
   version, and so the packet layout, is unknown.

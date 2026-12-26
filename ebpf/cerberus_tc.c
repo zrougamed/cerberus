@@ -100,8 +100,10 @@ struct network_event {
     __u8 icmp_code;        // 1 byte
     __u32 ifindex;         // 4 bytes
     __u8 l7_payload[L7_PAYLOAD_SIZE];   // 128 bytes
+    __u32 tcp_seq;         // 4 bytes, 0 unless TCP
+    __u32 payload_len;     // 4 bytes, TCP payload on the wire, 0 unless TCP
 } __attribute__((packed));
-// Total: 208 bytes
+// Total: 216 bytes
 
 struct {
     __uint(type, BPF_MAP_TYPE_RINGBUF);
@@ -740,6 +742,8 @@ static __always_inline int handle_arp(struct __sk_buff *skb, struct ethhdr *eth)
     e->icmp_code = 0;
     e->ifindex = skb->ifindex;
     __builtin_memset(e->l7_payload, 0, sizeof(e->l7_payload));
+    e->tcp_seq = 0;
+    e->payload_len = 0;
 
     bpf_ringbuf_submit(e, 0);
     return CERB_PASS;
@@ -779,6 +783,8 @@ static __always_inline int handle_profinet(struct __sk_buff *skb, struct ethhdr 
     e->icmp_code = 0;
     e->ifindex = skb->ifindex;
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    e->tcp_seq = 0;
+    e->payload_len = 0;
 
     #pragma unroll
     for (int i = 0; i < L7_PAYLOAD_SIZE; i++) {
@@ -837,6 +843,11 @@ static __always_inline int handle_tcp(struct __sk_buff *skb, struct ethhdr *eth,
     // Copy first 128 bytes of TCP payload (if present)
     __u8 *payload = (__u8 *)tcph + (tcph->doff * 4);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    // From the IP header, not data_end, so Ethernet padding is not counted.
+    __u32 ip_len = bpf_ntohs(iph->tot_len);
+    __u32 hdr_len = iph->ihl * 4 + tcph->doff * 4;
+    e->tcp_seq = bpf_ntohl(tcph->seq);
+    e->payload_len = ip_len > hdr_len ? ip_len - hdr_len : 0;
     
     if ((void *)payload < data_end) {
         __u64 size = (__u64)data_end - (__u64)payload;
@@ -916,6 +927,8 @@ static __always_inline int handle_udp(struct __sk_buff *skb, struct ethhdr *eth,
     // Copy first 128 bytes of UDP payload (DNS, etc.)
     __u8 *payload = (__u8 *)(udph + 1);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    e->tcp_seq = 0;
+    e->payload_len = 0;
     
     if ((void *)payload < data_end) {
         __u64 size = (__u64)data_end - (__u64)payload;
@@ -967,6 +980,8 @@ static __always_inline int handle_icmp(struct __sk_buff *skb, struct ethhdr *eth
     __builtin_memset(e->arp_sha, 0, 6);
     __builtin_memset(e->arp_tha, 0, 6);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    e->tcp_seq = 0;
+    e->payload_len = 0;
 
     bpf_ringbuf_submit(e, 0);
     return CERB_PASS;
@@ -1007,6 +1022,10 @@ static __always_inline int handle_tcp6(struct __sk_buff *skb, struct ethhdr *eth
     __builtin_memset(e->arp_tha, 0, 6);
     __u8 *payload = (__u8 *)tcph + (tcph->doff * 4);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    __u32 ip_len = bpf_ntohs(ip6h->payload_len);
+    __u32 hdr_len = tcph->doff * 4;
+    e->tcp_seq = bpf_ntohl(tcph->seq);
+    e->payload_len = ip_len > hdr_len ? ip_len - hdr_len : 0;
     if ((void *)payload < data_end) {
         __u64 size = (__u64)data_end - (__u64)payload;
         if (size > 0) {
@@ -1057,6 +1076,8 @@ static __always_inline int handle_udp6(struct __sk_buff *skb, struct ethhdr *eth
     __builtin_memset(e->arp_sha, 0, 6);
     __builtin_memset(e->arp_tha, 0, 6);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    e->tcp_seq = 0;
+    e->payload_len = 0;
     __u8 *payload = (__u8 *)(udph + 1);
     if ((void *)payload < data_end) {
         __u64 size = (__u64)data_end - (__u64)payload;
@@ -1099,6 +1120,8 @@ static __always_inline int handle_icmp6(struct __sk_buff *skb, struct ethhdr *et
     __builtin_memset(e->arp_sha, 0, 6);
     __builtin_memset(e->arp_tha, 0, 6);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
+    e->tcp_seq = 0;
+    e->payload_len = 0;
     bpf_ringbuf_submit(e, 0);
     return CERB_PASS;
 }

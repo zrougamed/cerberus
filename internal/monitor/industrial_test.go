@@ -817,6 +817,15 @@ func TestOutsideAllowedWrites_IPv4Mapped(t *testing.T) {
 	}
 }
 
+// modbusSegment is modbusEvent with the TCP fields the TC program fills in.
+func modbusSegment(seq uint32, flags uint8, payload []byte) *models.NetworkEvent {
+	evt := modbusEvent(1, "10.0.0.9", "10.0.0.5", 50000, 502, 1)
+	clear(evt.L7Payload[:])
+	copy(evt.L7Payload[:], payload)
+	evt.TCPSeq, evt.PayloadLen, evt.TCPFlags = seq, uint32(len(payload)), flags
+	return evt
+}
+
 // The TC program labels packets from ports 80, 443, 8080 and 8443 by
 // content; transaction id 0x1603 looks like a TLS record.
 func TestTrackEvent_ModbusWriteAlertsWhateverTheLabel(t *testing.T) {
@@ -829,6 +838,30 @@ func TestTrackEvent_ModbusWriteAlertsWhateverTheLabel(t *testing.T) {
 		if got := industrialAlerts(nm); len(got) != 1 {
 			t.Errorf("event type %d: alerts = %+v, want 1", label, got)
 		}
+	}
+}
+
+func TestTrackEvent_ModbusSplitAndPackedWrites(t *testing.T) {
+	read := []byte{0, 1, 0, 0, 0, 6, 1, 3, 0, 0, 0, 1}
+	write := []byte{0, 2, 0, 0, 0, 6, 1, 6, 0x01, 0xF4, 0, 1}
+	const want = "Modbus write_single_register from 10.0.0.9 to 10.0.0.5 unit 1, address 500 count 1"
+	tests := map[string][]*models.NetworkEvent{
+		"split in the header":    {modbusSegment(10, 0x18, write[:7]), modbusSegment(17, 0x18, write[7:])},
+		"split before the range": {modbusSegment(10, 0x18, write[:8]), modbusSegment(18, 0x18, write[8:])},
+		"behind a read":          {modbusSegment(10, 0x18, append(read, write...))},
+		"after a stale connection": {
+			modbusSegment(17, 0x18, write[:7]), modbusSegment(9, 0x02, nil), modbusSegment(10, 0x18, write)},
+	}
+	for name, evts := range tests {
+		t.Run(name, func(t *testing.T) {
+			nm := newIndustrialMonitor(t, nil)
+			for _, e := range evts {
+				nm.TrackEvent(e)
+			}
+			if got := industrialAlerts(nm); len(got) != 1 || got[0].Message != want {
+				t.Fatalf("alerts = %+v, want one %q", got, want)
+			}
+		})
 	}
 }
 

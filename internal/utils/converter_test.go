@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"encoding/binary"
 	"strings"
 	"testing"
 
@@ -227,5 +228,16 @@ func TestL7Inspectors_StripControlBytes(t *testing.T) {
 		if r == 0x1b || r == 0x07 || r == 0 {
 			t.Fatalf("InspectDNSDetails kept control bytes: %q", d)
 		}
+	}
+}
+
+func TestParseNetworkEvent_TCPSequenceAndLength(t *testing.T) {
+	raw := make([]byte, models.EventSize)
+	raw[models.EventSize-9] = 0x7F // last payload byte
+	binary.LittleEndian.PutUint32(raw[models.EventSize-8:], 0xFFFFFFF0)
+	binary.LittleEndian.PutUint32(raw[models.EventSize-4:], 300)
+	evt := ParseNetworkEvent(raw)
+	if evt.L7Payload[models.L7PayloadSize-1] != 0x7F || evt.TCPSeq != 0xFFFFFFF0 || evt.PayloadLen != 300 {
+		t.Fatalf("payload end %#x, seq %#x, len %d", evt.L7Payload[models.L7PayloadSize-1], evt.TCPSeq, evt.PayloadLen)
 	}
 }

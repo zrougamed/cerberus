@@ -16,6 +16,7 @@ import (
 
 	"github.com/zrougamed/cerberus/internal/alerts"
 	"github.com/zrougamed/cerberus/internal/databases"
+	"github.com/zrougamed/cerberus/internal/industrial"
 	"github.com/zrougamed/cerberus/internal/models"
 	"github.com/zrougamed/cerberus/internal/network"
 	"github.com/zrougamed/cerberus/internal/notify"
@@ -49,6 +50,7 @@ type NetworkMonitor struct {
 	industrialRules  map[string]*industrialRule
 	industrialLast   map[string]time.Time // device|rule|target|unit[|source|table|range] -> last alert
 	industrialCounts map[IndustrialCountKey]uint64
+	modbusStreams    *industrial.ModbusStreams
 	flowBaseline     *flowBaseline       // nil when disabled
 	zones            *alerts.ZoneMatcher // nil without zones
 	segmentation     alerts.SegmentationConfig
@@ -165,6 +167,7 @@ func NewNetworkMonitorWithAlerts(cacheSize int, dbPath string, cfg alerts.Config
 		watchlistLast:    make(map[string]time.Time),
 		industrialRules:  newIndustrialRules(cfg.Industrial),
 		industrialLast:   make(map[string]time.Time),
+		modbusStreams:    industrial.NewModbusStreams(),
 		industrialCounts: make(map[IndustrialCountKey]uint64),
 		zones:            zones,
 		segmentation:     segmentation,
