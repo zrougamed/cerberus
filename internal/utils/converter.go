@@ -130,9 +130,13 @@ func ParseNetworkEvent(data []byte) *models.NetworkEvent {
 	offset += 4
 
 	// L7 Payload
-	if len(data) >= offset+models.L7PayloadSize {
-		copy(evt.L7Payload[:], data[offset:offset+models.L7PayloadSize])
-	}
+	copy(evt.L7Payload[:], data[offset:offset+models.L7PayloadSize])
+	offset += models.L7PayloadSize
+
+	// TCP sequence number and payload length (4 bytes each)
+	evt.TCPSeq = binary.LittleEndian.Uint32(data[offset : offset+4])
+	offset += 4
+	evt.PayloadLen = binary.LittleEndian.Uint32(data[offset : offset+4])
 
 	return evt
 }

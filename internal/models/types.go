@@ -6,7 +6,7 @@ type TrafficType string
 
 const (
 	L7PayloadSize = 128
-	EventSize     = 208
+	EventSize     = 216
 )
 
 const (
@@ -100,6 +100,10 @@ type NetworkEvent struct {
 	ICMPCode  uint8
 	IfIndex   uint32              // Interface index
 	L7Payload [L7PayloadSize]byte // First bytes of payload for L7 inspection
+	TCPSeq    uint32              // Sequence number of the first payload byte; 0 unless TCP
+	// PayloadLen is the TCP payload length on the wire, which L7Payload may
+	// cut short; 0 unless TCP.
+	PayloadLen uint32
 }
 
 type ServiceInfo struct {

@@ -13,11 +13,13 @@ import (
 )
 
 // Offsets in struct network_event (see ebpf/cerberus_tc.c and
-// models.NetworkEvent): event_type at 0, src_mac at 1, l7_payload last.
+// models.NetworkEvent): event_type at 0, src_mac at 1, l7_payload at 80,
+// then tcp_seq and payload_len.
 const (
 	evTypeOff     = 0
 	evSrcMACOff   = 1
-	evPayloadOff  = 208 - 128
+	evPayloadOff  = 80
+	evTCPSeqOff   = evPayloadOff + 128
 	eventProfinet = 8
 )
 

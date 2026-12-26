@@ -230,3 +230,16 @@ func TestParseModbusDeviceID_Edges(t *testing.T) {
 		t.Fatal("identity parsed from a request")
 	}
 }
+
+func TestModbusWriteTable(t *testing.T) {
+	want := map[uint8]string{
+		5: ModbusCoils, 15: ModbusCoils,
+		6: ModbusHoldingRegisters, 16: ModbusHoldingRegisters, 22: ModbusHoldingRegisters, 23: ModbusHoldingRegisters,
+		3: "", 8: "", 21: "",
+	}
+	for fc, table := range want {
+		if got := ModbusWriteTable(fc); got != table {
+			t.Errorf("ModbusWriteTable(%d) = %q, want %q", fc, got, table)
+		}
+	}
+}

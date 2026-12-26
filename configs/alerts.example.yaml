@@ -57,12 +57,19 @@ anomaly:
   max_alerts: 100
 
 # Industrial protocol alerts. allowed_sources (IPs or CIDRs) are counted but
-# never alerted on; list the SCADA server and engineering workstations.
+# never alerted on (except writes outside modbus_write's allowed_writes);
+# list the SCADA server and engineering workstations.
 industrial:
   modbus_write:
     enabled: true
     severity: high
     allowed_sources: []
+    # allowed_writes:                      # optional: limit what an allowed source may write
+    #   - source: 10.20.0.10               # must also be in allowed_sources
+    #     destination: 10.20.0.50          # optional
+    #     unit: 1                          # optional
+    #     holding_registers: ["100-119"]   # zero-based protocol addresses, not 40101
+    #     coils: ["0-7"]
     realert_seconds: 3600
   modbus_diagnostic:
     enabled: true

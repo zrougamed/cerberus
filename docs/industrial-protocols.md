@@ -195,7 +195,7 @@ For reads and writes the start address and count are extracted; for 23
 
 | Rule | Fires on | Default |
 |------|----------|---------|
-| `modbus_write` | A write request from a source not in `allowed_sources` | on, high |
+| `modbus_write` | A write request from a source not in `allowed_sources`, or outside that source's `allowed_writes` | on, high |
 | `modbus_diagnostic` | A diagnostic request from a source not in `allowed_sources` | on, high |
 
 Example message:
@@ -203,8 +203,8 @@ Example message:
 
 An alert is raised at most once per `realert_seconds` (default 3600) for the
 same source device, target address and unit id. Allowed sources are still
-counted, just never alerted on. On a site where the SCADA server writes all
-day, list it in `allowed_sources` and every other writer stands out.
+counted, and never alerted on unless `allowed_writes` limits them. On a site
+where the SCADA server writes all day, list it in `allowed_sources` and every other writer stands out.
 
 ```yaml
 industrial:
@@ -220,8 +220,54 @@ industrial:
     severity: high
 ```
 
-Invalid severities, negative `realert_seconds` or unparsable addresses refuse
-to start, like the rest of the alerts file.
+Invalid severities, negative `realert_seconds`, unparsable addresses or
+unknown keys anywhere under `industrial` refuse to start.
+
+### Limiting what an allowed source may write
+
+`allowed_sources` alone trusts every write from that source. `allowed_writes`
+(on `modbus_write` only) narrows it to the coils and holding registers the
+source is meant to change:
+
+```yaml
+industrial:
+  modbus_write:
+    allowed_sources: ["10.20.0.10"]
+    allowed_writes:
+      - source: 10.20.0.10        # IP or CIDR, also in allowed_sources
+        destination: 10.20.0.50   # optional; IP or CIDR
+        unit: 1                   # optional
+        holding_registers: ["100-119", "200"]
+        coils: ["0-7"]
+```
+
+- Addresses are **zero-based protocol addresses**, not `4xxxx`/`0xxxx` PLC
+  notation: holding register 40101 is address `100`. Coils and holding
+  registers are separate spaces. Quote ranges in JSON.
+- A write is allowed only if every address it touches, from the start address
+  to start + count - 1, is listed. Function 23 is checked on the range it
+  writes, not the range it reads.
+- Coils are written by functions 5 and 15, holding registers by 6, 16, 22 and
+  23. A write function with no decoded range (21, write file record), a zero
+  count, or a request whose declared length is too short to hold its address
+  and count is always outside.
+- A source that no entry matches is not limited. A source that has entries is
+  limited everywhere: a write to a target or unit that none of them covers
+  alerts.
+- Matching entries add up. A narrow entry does not restrict a broader one.
+- Omit `unit` if unsure which unit id a client sends. If a device ignores the
+  unit id, give every unit the same ranges.
+
+These alerts end in `outside allowed_writes` and repeat at most once per
+`realert_seconds` for the same source, target, unit, table and range. A source
+that keeps changing ranges therefore raises many alerts. Such a flood can drop
+notifications and make other industrial alerts repeat early. In the alert
+history it replaces its own older alerts first.
+
+This checks addresses, not values. Vendor-specific function codes and ports
+other than 502 are not covered, and the source IP is taken on trust. Requests
+that start past the first 128 bytes of a segment, or arrive out of order, can
+be missed; see [Limits](#limits).
 
 ## S7comm
 
@@ -425,8 +471,10 @@ every industrial rule's allow-list; they only match Ethernet-only traffic.
 
 - DNP3 objects (which point is operated, with what value) are past the
   first header and not decoded. Data block CRCs are not checked.
-- Only the first 128 bytes of each segment are seen. One Modbus frame per
-  segment is decoded; a second frame packed in the same segment is not.
+- Only the first 128 bytes of each segment are seen. Every Modbus frame in
+  them is decoded, and a frame split across segments is joined. A frame that
+  starts past the first 128 bytes is not seen, for example one packed behind
+  a long write. Segments that arrive out of order are not joined.
 - Every protocol is matched on its registered port only.
 - SUBSCRIBE topics are not extracted: without connection state the MQTT
   version, and so the packet layout, is unknown.

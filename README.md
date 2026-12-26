@@ -345,7 +345,7 @@ Cerberus performs deep packet inspection to extract application-layer informatio
 
 ### Packet Structure
 
-The eBPF program captures 208 bytes per event:
+The eBPF program captures 216 bytes per event:
 
 ```c
 struct network_event {
@@ -366,9 +366,12 @@ struct network_event {
     __u8 arp_tha[6];       // 6 bytes - ARP target hardware address
     __u8 icmp_type;        // 1 byte  - ICMP message type
     __u8 icmp_code;        // 1 byte  - ICMP code
+    __u32 ifindex;         // 4 bytes - Interface index
     __u8 l7_payload[128];  // 128 bytes - Layer 7 payload for inspection
+    __u32 tcp_seq;         // 4 bytes - TCP sequence number, 0 unless TCP
+    __u32 payload_len;     // 4 bytes - TCP payload length on the wire, 0 unless TCP
 } __attribute__((packed));
-// Total: 208 bytes
+// Total: 216 bytes
 ```
 
 ## Configuration
@@ -537,9 +540,9 @@ curl https://zrouga.email
 ### Short packet warnings
 
 ```bash
-# If you see "Short packet: X bytes (expected 208)"
+# If you see "Short packet: X bytes (expected 216)"
 # This indicates a mismatch between eBPF and Go code
-# Ensure both are using the same structure size (208 bytes)
+# Ensure both are using the same structure size (216 bytes)
 ```
 
 ## Security Considerations

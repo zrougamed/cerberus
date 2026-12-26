@@ -1,10 +1,18 @@
 package alerts
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"slices"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Rule ids raised by the industrial protocol decoders.
@@ -44,12 +52,95 @@ type IndustrialRule struct {
 	Enabled  bool   `yaml:"enabled" json:"enabled"`
 	Severity string `yaml:"severity" json:"severity"`
 	// AllowedSources lists addresses or CIDRs (typically the SCADA server
-	// and engineering workstations) whose operations are counted but never
-	// alerted on.
+	// and engineering workstations) whose operations are counted but not
+	// alerted on, except writes outside AllowedWrites.
 	AllowedSources []string `yaml:"allowed_sources" json:"allowed_sources"`
 	// RealertSeconds is the minimum gap between two alerts for the same
-	// source, target and unit.
+	// source, target and unit, and for writes outside AllowedWrites also
+	// the same table and range.
 	RealertSeconds int `yaml:"realert_seconds" json:"realert_seconds"`
+	// AllowedWrites optionally limits what allowed sources may write. Only
+	// valid on modbus_write. A source that no entry matches is not limited.
+	AllowedWrites []AllowedWrite `yaml:"allowed_writes" json:"allowed_writes"`
+}
+
+// AllowedWrite lists the addresses a source may write. Ranges are
+// zero-based protocol addresses ("100-119" or "100"), not 4xxxx notation.
+type AllowedWrite struct {
+	Source           string   `yaml:"source" json:"source"`           // IP or CIDR
+	Destination      string   `yaml:"destination" json:"destination"` // IP or CIDR; empty matches any
+	Unit             *uint8   `yaml:"unit" json:"unit"`               // nil matches any; 0 is a unit id
+	Coils            []string `yaml:"coils" json:"coils"`
+	HoldingRegisters []string `yaml:"holding_registers" json:"holding_registers"`
+}
+
+// AddressRange is an inclusive range of coil or register addresses.
+type AddressRange struct{ First, Last uint16 }
+
+// WriteLimit is a parsed AllowedWrite. An invalid (zero) Destination and a
+// nil Unit match any.
+type WriteLimit struct {
+	Source, Destination     netip.Prefix
+	Unit                    *uint8
+	Coils, HoldingRegisters []AddressRange
+}
+
+func parseAddressRange(s string) (AddressRange, error) {
+	first, last, isRange := strings.Cut(s, "-")
+	if !isRange {
+		last = first
+	}
+	a, errA := strconv.ParseUint(strings.TrimSpace(first), 10, 16)
+	b, errB := strconv.ParseUint(strings.TrimSpace(last), 10, 16)
+	if errA != nil || errB != nil || a > b {
+		return AddressRange{}, fmt.Errorf("%q is not a valid address or range; use zero-based protocol addresses 0-65535, like \"100\" or \"100-119\"", s)
+	}
+	return AddressRange{First: uint16(a), Last: uint16(b)}, nil
+}
+
+func parseAddressRanges(in []string) ([]AddressRange, error) {
+	var out []AddressRange
+	for _, s := range in {
+		r, err := parseAddressRange(s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// parseWritePrefix is parsePrefix without IPv4-mapped ranges. Packet
+// addresses are matched unmapped, so such a range would never match.
+func parseWritePrefix(s string) (netip.Prefix, error) {
+	p, err := parsePrefix(s)
+	if err == nil && p.Addr().Is4In6() {
+		return netip.Prefix{}, fmt.Errorf("%q is IPv4-mapped; write it as plain IPv4", s)
+	}
+	return p, err
+}
+
+func (w AllowedWrite) parse() (WriteLimit, error) {
+	out := WriteLimit{Unit: w.Unit}
+	var err error
+	if out.Source, err = parseWritePrefix(w.Source); err != nil {
+		return WriteLimit{}, fmt.Errorf("source: %w", err)
+	}
+	if w.Destination != "" {
+		if out.Destination, err = parseWritePrefix(w.Destination); err != nil {
+			return WriteLimit{}, fmt.Errorf("destination: %w", err)
+		}
+	}
+	if out.Coils, err = parseAddressRanges(w.Coils); err != nil {
+		return WriteLimit{}, fmt.Errorf("coils: %w", err)
+	}
+	if out.HoldingRegisters, err = parseAddressRanges(w.HoldingRegisters); err != nil {
+		return WriteLimit{}, fmt.Errorf("holding_registers: %w", err)
+	}
+	if len(out.Coils) == 0 && len(out.HoldingRegisters) == 0 {
+		return WriteLimit{}, errors.New("needs at least one range in coils or holding_registers")
+	}
+	return out, nil
 }
 
 // IndustrialConfig holds the alert rules for industrial protocols.
@@ -111,11 +202,50 @@ type industrialRuleOverlay struct {
 	Severity       *string  `yaml:"severity" json:"severity"`
 	AllowedSources []string `yaml:"allowed_sources" json:"allowed_sources"`
 	RealertSeconds *int     `yaml:"realert_seconds" json:"realert_seconds"`
+
+	AllowedWrites []AllowedWrite `yaml:"allowed_writes" json:"allowed_writes"`
 }
 
 // industrialOverlay maps rule ids to their file settings. Unknown ids are
 // rejected so a typo does not silently leave a rule at its default.
 type industrialOverlay map[string]*industrialRuleOverlay
+
+// checkIndustrialFieldsYAML rejects unknown fields inside the industrial
+// section, where a misspelled key would silently widen what a rule trusts.
+// Other sections keep ignoring unknown keys.
+func checkIndustrialFieldsYAML(data []byte) error {
+	var doc struct {
+		Industrial industrialOverlay `yaml:"industrial"`
+		Rest       map[string]any    `yaml:",inline"`
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("industrial: %w", err)
+	}
+	return nil
+}
+
+// checkIndustrialFieldsJSON is checkIndustrialFieldsYAML for JSON files.
+func checkIndustrialFieldsJSON(data []byte) error {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	for key, raw := range doc {
+		// encoding/json matches keys without regard to case.
+		if !strings.EqualFold(key, "industrial") {
+			continue
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		var section industrialOverlay
+		if err := dec.Decode(&section); err != nil {
+			return fmt.Errorf("industrial: %w", err)
+		}
+	}
+	return nil
+}
 
 func defaultIndustrialConfig() IndustrialConfig {
 	rule := func(severity string) IndustrialRule {
@@ -188,10 +318,17 @@ func mergeIndustrialRule(dst *IndustrialRule, src *industrialRuleOverlay) {
 	if src.RealertSeconds != nil {
 		dst.RealertSeconds = *src.RealertSeconds
 	}
+	if src.AllowedWrites != nil {
+		dst.AllowedWrites = append([]AllowedWrite(nil), src.AllowedWrites...)
+	}
 }
 
 func validateIndustrial(c IndustrialConfig) error {
 	for _, r := range c.Rules() {
+		// A misplaced key is rejected even on a disabled rule.
+		if r.ID != RuleModbusWrite && len(r.Rule.AllowedWrites) > 0 {
+			return fmt.Errorf("industrial.%s: allowed_writes is only supported on %s", r.ID, RuleModbusWrite)
+		}
 		if !r.Rule.Enabled {
 			continue
 		}
@@ -208,8 +345,32 @@ func validateIndustrial(c IndustrialConfig) error {
 				}
 			}
 		}
+		sources := r.Rule.SourcePrefixes()
+		for i, w := range r.Rule.AllowedWrites {
+			limit, err := w.parse()
+			if err != nil {
+				return fmt.Errorf("industrial.%s: allowed_writes[%d]: %w", r.ID, i, err)
+			}
+			// A mistyped source would match nothing and leave the intended
+			// host unlimited.
+			if !slices.ContainsFunc(sources, limit.Source.Overlaps) {
+				return fmt.Errorf("industrial.%s: allowed_writes[%d]: source %q is not in allowed_sources", r.ID, i, w.Source)
+			}
+		}
 	}
 	return nil
+}
+
+// WriteLimits returns AllowedWrites parsed. The rule must have passed
+// Validate; unparsable entries are dropped.
+func (r IndustrialRule) WriteLimits() []WriteLimit {
+	out := make([]WriteLimit, 0, len(r.AllowedWrites))
+	for _, w := range r.AllowedWrites {
+		if l, err := w.parse(); err == nil {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // SourceMACs returns the MAC addresses in AllowedSources, normalised to
