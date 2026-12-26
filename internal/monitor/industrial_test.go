@@ -831,3 +831,24 @@ func TestTrackEvent_ModbusWriteAlertsWhateverTheLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestAppendAlert_FloodKeepsOtherAlerts(t *testing.T) {
+	nm := newIndustrialMonitor(t, nil)
+	nm.TrackEvent(modbusEvent(2, "10.0.0.66", "10.0.0.5", 50000, 502, 1, 0x06, 0, 1, 0, 1))
+	for i := range maxAlerts + 100 {
+		nm.TrackEvent(modbusEvent(1, "10.0.0.9", fmt.Sprintf("10.0.1.%d", i/256), 50000, 502, byte(i), 0x06, 0, 1, 0, 1))
+	}
+	got := nm.GetAlerts()
+	if len(got) != maxAlerts {
+		t.Fatalf("%d alerts held, want %d", len(got), maxAlerts)
+	}
+	victim, newest := false, false
+	last := fmt.Sprintf("to 10.0.1.%d unit %d,", (maxAlerts+99)/256, (maxAlerts+99)%256)
+	for _, a := range got {
+		victim = victim || a.DeviceMAC == "02:00:00:00:00:02"
+		newest = newest || strings.Contains(a.Message, last)
+	}
+	if !victim || !newest {
+		t.Fatalf("other device's alert kept = %v, newest alert kept = %v", victim, newest)
+	}
+}

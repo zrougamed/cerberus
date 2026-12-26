@@ -922,9 +922,25 @@ func (nm *NetworkMonitor) appendAlert(alert models.AlertEvent) {
 	}
 	nm.alerts = append(nm.alerts, alert)
 	if len(nm.alerts) > maxAlerts {
-		nm.alerts = nm.alerts[len(nm.alerts)-maxAlerts:]
+		nm.alerts = dropFloodingAlert(nm.alerts)
 	}
 	nm.notifyRule(alert)
+}
+
+// dropFloodingAlert removes the oldest alert of the device and rule holding
+// the most, so one noisy device cannot push out everyone else's alerts. Ties
+// go to the group whose oldest alert is oldest.
+func dropFloodingAlert(list []models.AlertEvent) []models.AlertEvent {
+	type group struct{ mac, rule string }
+	counts := make(map[group]int)
+	most := 0
+	for _, a := range list {
+		g := group{a.DeviceMAC, a.Rule}
+		counts[g]++
+		most = max(most, counts[g])
+	}
+	i := slices.IndexFunc(list, func(a models.AlertEvent) bool { return counts[group{a.DeviceMAC, a.Rule}] == most })
+	return slices.Delete(list, i, i+1)
 }
 
 // GetWatchlistHits returns packets matched per enabled watchlist since start.
