@@ -867,7 +867,8 @@ static __always_inline int handle_tcp(struct __sk_buff *skb, struct ethhdr *eth,
     e->tcp_seq = bpf_ntohl(tcph->seq);
     e->payload_len = ip_len > hdr_len ? ip_len - hdr_len : 0;
     
-    __u32 copied = copy_payload(skb, payload, e->l7_payload, e->payload_len);
+    __u32 copied = copy_payload(skb, payload, e->l7_payload,
+                                ip_len ? e->payload_len : L7_PAYLOAD_SIZE); // 0: BIG TCP
     if (copied) {
         __u8 *copy = e->l7_payload;
         void *end = copy + L7_PAYLOAD_SIZE;
@@ -936,7 +937,10 @@ static __always_inline int handle_udp(struct __sk_buff *skb, struct ethhdr *eth,
     
     // From the UDP header, not data_end, which stops at the linear part.
     __u32 udp_len = bpf_ntohs(udph->len);
-    copy_payload(skb, payload, e->l7_payload, udp_len > sizeof(*udph) ? udp_len - sizeof(*udph) : 0);
+    // Linux accepts a zero length over IPv6 (jumbogram rule), so a length below
+    // the header size must not hide the payload: copy what the packet holds.
+    copy_payload(skb, payload, e->l7_payload,
+                 udp_len >= sizeof(*udph) ? udp_len - sizeof(*udph) : L7_PAYLOAD_SIZE);
 
     bpf_ringbuf_submit(e, 0);
     return CERB_PASS;
@@ -1018,7 +1022,8 @@ static __always_inline int handle_tcp6(struct __sk_buff *skb, struct ethhdr *eth
     __u32 hdr_len = tcph->doff * 4;
     e->tcp_seq = bpf_ntohl(tcph->seq);
     e->payload_len = ip_len > hdr_len ? ip_len - hdr_len : 0;
-    __u32 copied = copy_payload(skb, payload, e->l7_payload, e->payload_len);
+    __u32 copied = copy_payload(skb, payload, e->l7_payload,
+                                ip_len ? e->payload_len : L7_PAYLOAD_SIZE); // 0: BIG TCP
     if (copied) {
         __u8 *copy = e->l7_payload;
         void *end = copy + L7_PAYLOAD_SIZE;
@@ -1074,7 +1079,10 @@ static __always_inline int handle_udp6(struct __sk_buff *skb, struct ethhdr *eth
     __u8 *payload = (__u8 *)(udph + 1);
     // From the UDP header, not data_end, which stops at the linear part.
     __u32 udp_len = bpf_ntohs(udph->len);
-    copy_payload(skb, payload, e->l7_payload, udp_len > sizeof(*udph) ? udp_len - sizeof(*udph) : 0);
+    // Linux accepts a zero length over IPv6 (jumbogram rule), so a length below
+    // the header size must not hide the payload: copy what the packet holds.
+    copy_payload(skb, payload, e->l7_payload,
+                 udp_len >= sizeof(*udph) ? udp_len - sizeof(*udph) : L7_PAYLOAD_SIZE);
 
     bpf_ringbuf_submit(e, 0);
     return CERB_PASS;
