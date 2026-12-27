@@ -670,10 +670,11 @@ static __always_inline int ringbuf_full(struct __sk_buff *skb)
 
 // Copies up to L7_PAYLOAD_SIZE bytes of payload into dst and returns how many.
 // bpf_skb_load_bytes also reads data held outside the linear part of the skb,
-// which data/data_end cannot reach.
-static __always_inline __u32 copy_payload(struct __sk_buff *skb, void *payload, __u8 *dst, __u32 size)
+// which data/data_end cannot reach. off is a plain number: computing it from
+// packet pointers lets some clang versions emit 32-bit pointer arithmetic,
+// which the verifier rejects.
+static __always_inline __u32 copy_payload(struct __sk_buff *skb, __u32 off, __u8 *dst, __u32 size)
 {
-    __u32 off = (__u64)payload - (__u64)skb->data;
     // The headers may claim more than this packet holds (a first IP fragment).
     __u32 have = skb->len;
     if (size == 0 || off >= have) return 0;
@@ -859,7 +860,6 @@ static __always_inline int handle_tcp(struct __sk_buff *skb, struct ethhdr *eth,
     __builtin_memset(e->arp_tha, 0, 6);
 
     // Copy first 128 bytes of TCP payload (if present)
-    __u8 *payload = (__u8 *)tcph + (tcph->doff * 4);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
     // From the IP header, not data_end, so Ethernet padding is not counted.
     __u32 ip_len = bpf_ntohs(iph->tot_len);
@@ -867,7 +867,7 @@ static __always_inline int handle_tcp(struct __sk_buff *skb, struct ethhdr *eth,
     e->tcp_seq = bpf_ntohl(tcph->seq);
     e->payload_len = ip_len > hdr_len ? ip_len - hdr_len : 0;
     
-    __u32 copied = copy_payload(skb, payload, e->l7_payload,
+    __u32 copied = copy_payload(skb, sizeof(*eth) + hdr_len, e->l7_payload,
                                 ip_len ? e->payload_len : L7_PAYLOAD_SIZE); // 0: BIG TCP
     if (copied) {
         __u8 *copy = e->l7_payload;
@@ -930,7 +930,6 @@ static __always_inline int handle_udp(struct __sk_buff *skb, struct ethhdr *eth,
     __builtin_memset(e->arp_tha, 0, 6);
 
     // Copy first 128 bytes of UDP payload (DNS, etc.)
-    __u8 *payload = (__u8 *)(udph + 1);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
     e->tcp_seq = 0;
     e->payload_len = 0;
@@ -939,7 +938,7 @@ static __always_inline int handle_udp(struct __sk_buff *skb, struct ethhdr *eth,
     __u32 udp_len = bpf_ntohs(udph->len);
     // Linux accepts a zero length over IPv6 (jumbogram rule), so a length below
     // the header size must not hide the payload: copy what the packet holds.
-    copy_payload(skb, payload, e->l7_payload,
+    copy_payload(skb, sizeof(*eth) + iph->ihl * 4 + sizeof(*udph), e->l7_payload,
                  udp_len >= sizeof(*udph) ? udp_len - sizeof(*udph) : L7_PAYLOAD_SIZE);
 
     bpf_ringbuf_submit(e, 0);
@@ -1016,13 +1015,12 @@ static __always_inline int handle_tcp6(struct __sk_buff *skb, struct ethhdr *eth
     e->icmp_code = 0;
     __builtin_memset(e->arp_sha, 0, 6);
     __builtin_memset(e->arp_tha, 0, 6);
-    __u8 *payload = (__u8 *)tcph + (tcph->doff * 4);
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
     __u32 ip_len = bpf_ntohs(ip6h->payload_len);
     __u32 hdr_len = tcph->doff * 4;
     e->tcp_seq = bpf_ntohl(tcph->seq);
     e->payload_len = ip_len > hdr_len ? ip_len - hdr_len : 0;
-    __u32 copied = copy_payload(skb, payload, e->l7_payload,
+    __u32 copied = copy_payload(skb, sizeof(*eth) + sizeof(*ip6h) + hdr_len, e->l7_payload,
                                 ip_len ? e->payload_len : L7_PAYLOAD_SIZE); // 0: BIG TCP
     if (copied) {
         __u8 *copy = e->l7_payload;
@@ -1076,12 +1074,11 @@ static __always_inline int handle_udp6(struct __sk_buff *skb, struct ethhdr *eth
     __builtin_memset(e->l7_payload, 0, L7_PAYLOAD_SIZE);
     e->tcp_seq = 0;
     e->payload_len = 0;
-    __u8 *payload = (__u8 *)(udph + 1);
     // From the UDP header, not data_end, which stops at the linear part.
     __u32 udp_len = bpf_ntohs(udph->len);
     // Linux accepts a zero length over IPv6 (jumbogram rule), so a length below
     // the header size must not hide the payload: copy what the packet holds.
-    copy_payload(skb, payload, e->l7_payload,
+    copy_payload(skb, sizeof(*eth) + sizeof(*ip6h) + sizeof(*udph), e->l7_payload,
                  udp_len >= sizeof(*udph) ? udp_len - sizeof(*udph) : L7_PAYLOAD_SIZE);
 
     bpf_ringbuf_submit(e, 0);

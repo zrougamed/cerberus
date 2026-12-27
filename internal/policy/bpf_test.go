@@ -40,7 +40,9 @@ func loadClassifier(t *testing.T) (*ebpf.Collection, *ebpf.Program) {
 	}
 	coll, err := ebpf.NewCollection(spec)
 	if err != nil {
-		if errors.Is(err, os.ErrPermission) {
+		// The verifier also rejects programs with EACCES: that is a failure.
+		var rejected *ebpf.VerifierError
+		if errors.Is(err, os.ErrPermission) && !errors.As(err, &rejected) {
 			t.Skip("loading BPF needs root/CAP_BPF")
 		}
 		t.Fatalf("new collection: %v", err)
